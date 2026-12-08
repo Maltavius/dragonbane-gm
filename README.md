@@ -26,17 +26,21 @@ The goal of this branch is to make **Dragonbane** (Swedish: *Drakar och Demoner*
 - d20 roll-under with boons, banes, pushing, opposed rolls and death rolls, with your own physical dice if you like
 - Advancement through skill marks instead of levels and XP
 - Initiative cards and monster attack tables
-- Character creation that rolls and calculates while you choose
-- Abilities and monsters read straight from your PDFs
+- Character creation that rolls and calculates while you choose, including a magician's spells
+- Abilities, spells, monsters and treasure cards read straight from your PDFs
+- Casting, preparing and learning spells, with willpower, dragons, demons and the ban on metal
+- Equipping weapons and armor, rounds, stretches and shifts, rests and lack of sleep
+- Companions with their own sheets, who can push their rolls
 - Skills, terms and creation tables generated from your rulebook during `/import`: Claude reads the pages, code validates the result (not yet tried from start to finish on a real book)
-- `rules-master`, `monster-manual` and `gear-master` that follow the active ruleset instead of D&D 5e
+- `rules-master`, `monster-manual`, `gear-master`, `spell-caster` and `loot-dropper` that follow the active ruleset instead of D&D 5e
 
 **Not done yet:**
 
 - **Other languages.** Commands and data keys are English and your book's words are read from your campaign's `ruleset.json`, but only the Swedish edition has been used.
-- **Magic.** Spells are free text, and `spell-caster` still only knows D&D 5e.
-- **Equipment changes.** No command updates the weapons, armor or helmet on a sheet.
-- **Prices and loot.** No price list is read in, and `loot-dropper` is D&D 5e only.
+- **Parts of magic.** New magic schools, master spellcasting and magic items are not covered, and casting has only been tested with invented spells, not at the table.
+- **Prices.** No price list is read in.
+- **Survival.** Hunger, cold, disease and light sources are not tracked.
+- **Some adventure monsters.** A few pages of the Swedish adventure book are not parsed; the command names them.
 
 Tests run locally with `uv run pytest`; the project uses no CI.
 
