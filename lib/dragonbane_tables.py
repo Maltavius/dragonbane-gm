@@ -580,6 +580,17 @@ def _save(path: Path, data: Any) -> None:
     path.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
 
 
+def _keep_copy(path: Path) -> Path:
+    """Copy `path` to `.bak-<time>`, numbered when that second already has one: an
+    earlier copy is never written over."""
+    stamp = f"{datetime.now():%Y%m%d-%H%M%S}"
+    copy, number = path.with_name(f"{path.name}.bak-{stamp}"), 2
+    while copy.exists():
+        copy, number = path.with_name(f"{path.name}.bak-{stamp}-{number}"), number + 1
+    shutil.copy2(path, copy)
+    return copy
+
+
 def _checked(draft: Dict[str, Any], pdfs: List[str] = ()) -> List[str]:
     """The notes for a valid draft; ValueError for any other."""
     errors, notes = validate(draft)
@@ -615,9 +626,8 @@ def write(draft: Dict[str, Any], campaign: Optional[Path] = None, private: Path 
     if existing and not replace:
         raise ValueError("would overwrite " + ", ".join(str(f) for f in existing)
                          + " (--replace keeps a copy and writes anyway)")
-    stamp = f"{datetime.now():%Y%m%d-%H%M%S}"
     for path in existing:
-        shutil.copy2(path, path.with_name(f"{path.name}.bak-{stamp}"))
+        _keep_copy(path)
 
     template = json.loads((KIT_DIR / "ruleset.json").read_text(encoding="utf-8"))
     ruleset = {**template, **draft["ruleset"]}
@@ -639,8 +649,7 @@ def write_gear(draft: Dict[str, Any], private: Path = None) -> Dict[str, Any]:
     if not tables_file.is_file():
         raise ValueError(f"no tables to update: {tables_file} (use `write` first)")
     tables = json.loads(tables_file.read_text(encoding="utf-8"))
-    backup = tables_file.with_name(f"{tables_file.name}.bak-{datetime.now():%Y%m%d-%H%M%S}")
-    shutil.copy2(tables_file, backup)
+    backup = _keep_copy(tables_file)
     new = {key: draft["tables"][key] for key in GEAR_KEYS}
     # A draft that says nothing about metal keeps the marks already made.
     for key in ("weapons", "armor", "helmets"):
@@ -666,8 +675,7 @@ def mark_metal(metal: List[str], not_metal: List[str], private: Path = None) -> 
     if unknown or not wanted:
         raise ValueError(f"not in the gear tables: {', '.join(unknown)}" if unknown
                          else "name pieces with --yes and/or --no")
-    backup = tables_file.with_name(f"{tables_file.name}.bak-{datetime.now():%Y%m%d-%H%M%S}")
-    shutil.copy2(tables_file, backup)
+    backup = _keep_copy(tables_file)
     for name, flag in wanted:
         key, found = index[name.casefold()]
         tables[key][found]["metal"] = flag
@@ -698,9 +706,8 @@ def write_words(part: str, draft: Dict[str, Any], campaign: Optional[Path],
         updates.append((path, ruleset))
     if not updates:
         raise ValueError("no ruleset.json to update")
-    stamp = f"{datetime.now():%Y%m%d-%H%M%S}"
     for path, ruleset in updates:
-        shutil.copy2(path, path.with_name(f"{path.name}.bak-{stamp}"))
+        _keep_copy(path)
         _save(path, ruleset)
     return {"written": [str(p) for p, _ in updates], "notes": []}
 

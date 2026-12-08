@@ -294,3 +294,22 @@ def test_a_relative_into_folder_is_the_callers(tmp_path, flag):
                           cwd=tmp_path, capture_output=True, text=True)
     assert done.returncode == 0, done.stderr
     assert (tmp_path / "tried" / "chargen.json").is_file()
+
+
+def test_copies_made_in_the_same_second_do_not_replace_each_other(tmp_path, monkeypatch):
+    import lib.dragonbane_tables as module
+
+    class Frozen(module.datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return cls(2000, 1, 1)
+
+    monkeypatch.setattr(module, "datetime", Frozen)
+    _, campaign = _campaign(tmp_path)
+    private = tmp_path / "private"
+    write(draft(), campaign, private)
+    for word in ("One", "Two", "Three"):
+        write_words("layout", {"ruleset": {"layout": {"hp": word}}}, campaign, private)
+    copies = sorted(private.glob("ruleset.json.bak-*"))
+    kept = {json.loads(c.read_text(encoding="utf-8"))["layout"]["hp"] for c in copies}
+    assert len(copies) == 3 and kept == {"Word", "One", "Two"}
