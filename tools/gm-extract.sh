@@ -610,13 +610,15 @@ case "$1" in
         $PYTHON_CMD "$LIB_DIR/book_bible.py" "$verb" "$CAMPAIGN_DIR" "$@"
         ;;
 
-    tables-pages|tables-fonts|tables-schema|tables-check|tables-write)
+    tables-pages|tables-fonts|tables-schema|tables-check|tables-write|tables-gear|tables-layout)
         # Dragonbane: skills, terms and creation tables from the user's rulebook.
         #   tables-pages <rules.pdf>          page text, to read the tables from
         #   tables-fonts <book.pdf> <page>    fonts, for the parser's `layout`
         #   tables-schema                     the shape of a draft
         #   tables-check <draft.json ...>     validate
         #   tables-write <draft.json ...> [--replace]
+        #   tables-gear <draft.json ...>      only weapons, armor, helmets, aliases
+        #   tables-layout <draft.json ...>    only ruleset.layout words
         verb="${1#tables-}"; shift
         args=()
         for arg in "$@"; do
@@ -629,9 +631,10 @@ case "$1" in
         $PYTHON_CMD "$LIB_DIR/dragonbane_tables.py" "$verb" "${args[@]}"
         ;;
 
-    write-abilities|write-monsters)
-        # Dragonbane: read abilities / monsters straight from PDFs into
-        # the ACTIVE campaign. Earlier files win on duplicate names.
+    write-abilities|write-monsters|write-spells)
+        # Dragonbane: read abilities / monsters / spells straight from PDFs into
+        # the ACTIVE campaign. Earlier files win on duplicate names, so give a
+        # magic book before the rulebook.
         verb="$1"; shift
         if [ "$#" -lt 1 ]; then
             echo "Usage: gm-extract.sh $verb <book.pdf> [more.pdf ...]" >&2

@@ -27,6 +27,7 @@ sys.path.insert(0, str(Path(__file__).parent))
 
 from campaign_manager import CampaignManager
 from cli_output import emit, emit_error, strip_json_flag, wants_json
+from dragonbane_books import SPELL_WORDS
 from game_core import ROLL_UNDER_CONDITIONS, ROLL_UNDER_MODEL
 from terms import ATTRIBUTE_IDS, COIN_IDS, DEFAULTS, UI
 
@@ -36,6 +37,7 @@ PRIVATE = KIT_DIR / "private"
 DICE = re.compile(r"^\d+d\d+(k[hl]\d+)?([+-]\d+)?$")
 
 RULESET_KEYS = ("skills", "ability_effects", "terms", "creation", "layout")
+GEAR_KEYS = ("weapons", "armor", "helmets", "aliases")
 LAYOUT_WORDS = ("kin_ability", "requirement", "wp", "ferocity", "size", "movement",
                 "armor", "hp")
 LAYOUT_FONTS = ("heading", "symbol", "body", "emphasis")
@@ -70,6 +72,7 @@ SCHEMA = {
         "layout": {
             **{k: "<heading word in the PDF>" for k in LAYOUT_WORDS},
             "fonts": {k: "<part of a font name, see `fonts`>" for k in LAYOUT_FONTS},
+            "spells": {k: "<word in the PDF, for spells>" for k in SPELL_WORDS},
         },
     },
     "tables": {
@@ -298,6 +301,13 @@ def _layout(check: _Check, layout: Any) -> None:
     used = layout.get("fonts") if isinstance(layout.get("fonts"), dict) else {}
     for key in LAYOUT_FONTS:
         check.need(isinstance(used.get(key), str) and used.get(key), f"layout.fonts.{key}: a text")
+    if "spells" not in layout:
+        check.notes.append("no layout.spells: spells cannot be read from the PDFs")
+        return
+    words = layout["spells"] if isinstance(layout["spells"], dict) else {}
+    for key in SPELL_WORDS:
+        check.need(isinstance(words.get(key), str) and words.get(key),
+                   f"layout.spells.{key}: a text")
 
 
 def _texts(value: Any):
@@ -526,6 +536,50 @@ def write(draft: Dict[str, Any], campaign: Optional[Path] = None, private: Path 
     return {"written": written, "notes": notes}
 
 
+def write_gear(draft: Dict[str, Any], private: Path = None) -> Dict[str, Any]:
+    """Replace only the weapons, armor, helmets and aliases in the private tables
+    with the draft's. Nothing else changes, and the old file is kept."""
+    notes = _checked(draft)
+    tables_file = Path(private or PRIVATE) / "chargen.json"
+    if not tables_file.is_file():
+        raise ValueError(f"no tables to update: {tables_file} (use `write` first)")
+    tables = json.loads(tables_file.read_text(encoding="utf-8"))
+    backup = tables_file.with_name(f"{tables_file.name}.bak-{datetime.now():%Y%m%d-%H%M%S}")
+    shutil.copy2(tables_file, backup)
+    new = {key: draft["tables"][key] for key in GEAR_KEYS}
+    _save(tables_file, {**tables, **new})
+    counts = ", ".join(f"{len(new[k])} {k}" for k in GEAR_KEYS)
+    return {"written": [str(tables_file)], "backup": str(backup), "notes": [counts] + notes}
+
+
+def write_layout(draft: Dict[str, Any], campaign: Optional[Path],
+                 private: Path = None) -> Dict[str, Any]:
+    """Add the draft's `ruleset.layout` words to the campaign's and the private
+    ruleset. Nothing else changes, and the old files are kept."""
+    new = (draft.get("ruleset") or {}).get("layout")
+    if not isinstance(new, dict) or not new:
+        raise ValueError("the draft has no ruleset.layout")
+    files = [f for f in (Path(private or PRIVATE) / "ruleset.json",
+                         Path(campaign) / "ruleset.json" if campaign else None)
+             if f and f.is_file()]
+    updates = []
+    for path in files:
+        ruleset = json.loads(path.read_text(encoding="utf-8"))
+        ruleset["layout"] = merge(ruleset.get("layout") or {}, new)
+        check = _Check()
+        _layout(check, ruleset["layout"])
+        if check.errors:
+            raise ValueError("the layout would not be valid:\n  " + "\n  ".join(check.errors))
+        updates.append((path, ruleset))
+    if not updates:
+        raise ValueError("no ruleset.json to update")
+    stamp = f"{datetime.now():%Y%m%d-%H%M%S}"
+    for path, ruleset in updates:
+        shutil.copy2(path, path.with_name(f"{path.name}.bak-{stamp}"))
+        _save(path, ruleset)
+    return {"written": [str(p) for p, _ in updates], "notes": []}
+
+
 def main():
     json_mode = wants_json()
     parser = argparse.ArgumentParser(description="Dragonbane tables from your own rulebook")
@@ -538,6 +592,10 @@ def main():
     sub.add_parser("schema", help="The shape of a draft")
     check = sub.add_parser("check", help="Validate draft files")
     save = sub.add_parser("write", help="Validate and save draft files")
+    gear = sub.add_parser("gear", help="Update only the gear tables from draft files")
+    gear.add_argument("files", nargs="+")
+    words = sub.add_parser("layout", help="Add only `layout` words from draft files")
+    words.add_argument("files", nargs="+")
     for p in (check, save):
         p.add_argument("files", nargs="+")
         p.add_argument("--pdf", action="append", default=[],
@@ -559,6 +617,16 @@ def main():
                  json_mode)
             return
         draft = load_draft(args.files)
+        if args.action == "layout":
+            result = write_layout(draft, CampaignManager("world-state").get_active_campaign_dir())
+            emit(result, "\n".join(f"wrote {f}" for f in result["written"]), json_mode)
+            return
+        if args.action == "gear":
+            result = write_gear(draft)
+            emit(result, "\n".join([f"wrote {f}" for f in result["written"]]
+                                   + [f"old file: {result['backup']}"]
+                                   + [f"note: {n}" for n in result["notes"]]), json_mode)
+            return
         if args.action == "check":
             notes = _checked(draft, args.pdf)
             emit({"valid": True, "notes": notes},

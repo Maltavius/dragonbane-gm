@@ -527,6 +527,19 @@ profession. `rest` and `carrying_capacity` are stored but nothing computes from 
 `helmet` and `equipment`. A packed piece whose stats differ from the gear tables is kept
 in `stowed` (`{name: {slot, row}}`) so that `equip` gives the same stats back.
 
+## spells.json (roll-under, per campaign)
+
+Written by `gm-extract.sh write-spells <book.pdf ...>`; holds only what the given books
+contain. Earlier files win on duplicate names, so a magic book goes before the rulebook.
+
+`{sources: [file], mishaps: [20 texts], spells: [entry]}`. An entry has `name`, `trick`,
+`level` (0 for a trick), `school`, `description`, `page`, `source`. A spell also has
+`requirement`, `components`, `time`, `range`, `duration` and `graded` (its text speaks of
+the power level). `school` is the book's text, such as the any-school phrase.
+
+The words it is read by are `ruleset.json` → `layout.spells`; add them with
+`gm-extract.sh tables-layout <draft.json>`.
+
 ## ruleset.json → terms (roll-under)
 
 The book's words for what code names in English. All parts are optional; the shape is in

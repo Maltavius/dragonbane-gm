@@ -11,14 +11,15 @@ import pytest
 
 from lib.dragonbane_chargen import CharGen
 from lib.dragonbane_tables import (SCHEMA, layout_errors, load_draft, merge, validate,
-                                   write, write_pages)
+                                   write, write_gear, write_layout, write_pages)
 from lib.schemas import validate_character
 
 from test_dragonbane_chargen import INVENTED, TEMPLATE
 
 RULES = json.loads(TEMPLATE.read_text(encoding="utf-8"))
-LAYOUT = {**{k: "Word" for k in SCHEMA["ruleset"]["layout"] if k != "fonts"},
-          "fonts": {k: "Font" for k in SCHEMA["ruleset"]["layout"]["fonts"]}}
+LAYOUT = {**{k: "Word" for k in SCHEMA["ruleset"]["layout"] if k not in ("fonts", "spells")},
+          **{part: {k: "Font" for k in SCHEMA["ruleset"]["layout"][part]}
+             for part in ("fonts", "spells")}}
 
 
 def draft():
@@ -143,6 +144,38 @@ def test_nothing_is_written_from_a_bad_draft_or_over_old_files(tmp_path):
     write(draft(), campaign, private, replace=True)
     assert list(private.glob("chargen.json.bak-*"))
     assert list(campaign.glob("ruleset.json.bak-*"))
+
+
+def test_updating_the_gear_leaves_everything_else(tmp_path):
+    _, campaign = _campaign(tmp_path)
+    private = tmp_path / "private"
+    with pytest.raises(ValueError, match="no tables"):
+        write_gear(draft(), private)
+    write(draft(), campaign, private)
+    rules = (campaign / "ruleset.json").read_text(encoding="utf-8")
+    changed = draft()
+    changed["tables"]["weapons"]["Invented pike"] = {"grip": "2h", "damage": "D12"}
+    changed["tables"]["mementos"] = ["something else"] * 20
+    write_gear(changed, private)
+    saved = json.loads((private / "chargen.json").read_text(encoding="utf-8"))
+    assert "Invented pike" in saved["weapons"]
+    assert saved["mementos"] == INVENTED["mementos"]
+    assert (campaign / "ruleset.json").read_text(encoding="utf-8") == rules
+    assert list(private.glob("chargen.json.bak-*"))
+
+
+def test_adding_layout_words_leaves_everything_else(tmp_path):
+    _, campaign = _campaign(tmp_path)
+    private = tmp_path / "private"
+    write(draft(), campaign, private)
+    before = json.loads((campaign / "ruleset.json").read_text(encoding="utf-8"))
+    with pytest.raises(ValueError, match="layout.spells.level"):
+        write_layout({"ruleset": {"layout": {"spells": {"level": ""}}}}, campaign, private)
+    write_layout({"ruleset": {"layout": {"spells": {"level": "Rank"}}}}, campaign, private)
+    after = json.loads((campaign / "ruleset.json").read_text(encoding="utf-8"))
+    assert after["layout"]["spells"]["level"] == "Rank"
+    before["layout"]["spells"]["level"] = "Rank"
+    assert after == before
 
 
 def test_a_layout_must_read_every_ability_the_tables_name():

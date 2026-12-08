@@ -38,8 +38,9 @@ class Line(NamedTuple):
     text: str
 
 
-def read_lines(path: str, pages: List[int] = None) -> List[Line]:
-    """Every line of a two-column book in reading order, titles first per page."""
+def read_lines(path: str, pages: List[int] = None, columns: bool = True) -> List[Line]:
+    """Every line of a two-column book in reading order, titles first per page.
+    With `columns` off the page is read whole, for tables spanning both."""
     import pdfplumber
 
     lines: List[Line] = []
@@ -50,8 +51,9 @@ def read_lines(path: str, pages: List[int] = None) -> List[Line]:
             big = page.filter(lambda o: o.get("object_type") == "char" and o["size"] >= TITLE_SIZE)
             parts = [(-1, big)]
             middle = page.width / 2
-            for column, box in enumerate(((0, 0, middle, page.height),
-                                          (middle, 0, page.width, page.height))):
+            boxes = (((0, 0, middle, page.height), (middle, 0, page.width, page.height))
+                     if columns else ((0, 0, page.width, page.height),))
+            for column, box in enumerate(boxes):
                 body = page.crop(box).filter(
                     lambda o: o.get("object_type") != "char" or o["size"] < TITLE_SIZE)
                 parts.append((column, body))
@@ -249,7 +251,261 @@ def _attack_tables(lines: List[Line], layout: Dict[str, Any]) -> List[Dict[str, 
     return tables
 
 
+# ---------------------------------------------------------------- magic
+
+SPELL_FIELDS = ("level", "requirement", "components", "time", "range", "duration")
+SPELL_WORDS = SPELL_FIELDS + ("tricks", "grade", "any_school", "mishaps")
+HEADING_SIZE = 9.9     # smaller bold lines are lead-ins inside a text
+TEXT_SIZE = 10.5       # larger body type is a quotation, not rules
+CHAPTER_SIZE = 30      # smaller titles head one column, not the whole page
+
+
+def _squash(text: str) -> str:
+    """For comparing headings: letter spacing leaves stray spaces and hyphens."""
+    return "".join(text.replace("\u00ad", "").split()).casefold()
+
+
+def _by_title_region(lines: List[Line]) -> List[Line]:
+    """Text without the titles, in the order it is read: a chapter title splits
+    the page, and both columns above it come before both columns below it."""
+    titles: Dict[int, List[float]] = {}
+    for line in lines:
+        if line.column == -1 and line.size >= CHAPTER_SIZE:
+            titles.setdefault(line.page, []).append(line.top)
+    return sorted((l for l in lines if l.column >= 0), key=lambda l: (
+        l.page, sum(top < l.top for top in titles.get(l.page, ())), l.column))
+
+
+def parse_spells(lines: List[Line], layout: Dict[str, Any]):
+    """(spells and tricks, problems). A spell is a heading over `✦ level:` and the
+    other fields; a trick is a `Name: text` paragraph under the tricks heading."""
+    words, fonts = layout["spells"], layout["fonts"]
+    body = _by_title_region(lines)
+    starts = [i for i in range(len(body) - 1)
+              if fonts["heading"] in body[i].font
+              and body[i + 1].text.startswith(f"✦ {words['level']}:")]
+    spells, problems = [], []
+    for i in starts:
+        entry, problem = _spell(body, i, words, fonts)
+        if problem:
+            problems.append({"page": body[i].page, "problem": problem})
+        elif entry:
+            spells.append((i, entry))
+    tricks = _tricks(body, spells, words, fonts)
+    return [entry for _, entry in spells] + tricks, problems
+
+
+def _spell(lines: List[Line], start: int, words: Dict[str, str], fonts: Dict[str, str]):
+    head = lines[start]
+    name, i = [head.text], start - 1
+    while (i >= 0 and lines[i].font == head.font and lines[i].size == head.size
+           and lines[i].column == head.column and 0 < head.top - lines[i].top < 16 * len(name)):
+        name.insert(0, lines[i].text)
+        i -= 1
+    labels = {words[k]: k for k in SPELL_FIELDS}
+    values: Dict[str, List[str]] = {}
+    i, key, last = start + 1, None, None
+    # A boxed list may sit between the fields, so skip until all are found.
+    while i < len(lines) and lines[i].page <= head.page + 1:
+        line = lines[i]
+        if line.text.startswith("✦"):
+            label, colon, value = line.text.lstrip("✦ ").partition(":")
+            if not colon or label not in labels or labels[label] in values:
+                break
+            key, last = labels[label], line
+            indent = line.x0
+            values[key] = [value.strip()]
+        elif (key and (line.page, line.column) == (last.page, last.column)
+              and 0 < line.top - last.top <= 14 and line.x0 > indent + 8):
+            values[key].append(line.text)
+            last = line
+        elif len(values) == len(SPELL_FIELDS) or (
+                i + 1 < len(lines) and lines[i + 1].text.startswith(f"✦ {words['level']}:")):
+            break
+        i += 1
+    # Recipes and items share the heading and level, but are not cast.
+    if not any(k in values for k in ("components", "time", "range", "duration")):
+        return None, None
+    missing = [words[k] for k in SPELL_FIELDS if k not in values]
+    if missing:
+        return None, f"spell without {', '.join(missing)}"
+    entry = {k: _join(v) for k, v in values.items()}
+    if not entry["level"].isdigit():
+        return None, "level is not a number"
+    entry["level"] = int(entry["level"])
+
+    text = []
+    while i < len(lines):
+        line = lines[i]
+        heading = fonts["heading"] in line.font
+        if line.page > head.page + 1 or (i + 1 < len(lines) and
+                                         lines[i + 1].text.startswith(f"✦ {words['level']}:")):
+            break
+        # A box may sit before the text or inside a sentence: a heading ends the
+        # text only after a finished one.
+        if (text and heading and line.size >= HEADING_SIZE
+                and text[-1].endswith((".", "!", "?", ")", "”"))):
+            break
+        # A bold body face signs a quotation.
+        prose = ((fonts["body"] in line.font and "-Bold" not in line.font)
+                 or fonts["symbol"] in line.font)
+        lead_in = (bool(text) and heading and "Bold" in line.font and ":" in line.text
+                   and 8.5 <= line.size < HEADING_SIZE)
+        if line.size <= TEXT_SIZE and (prose or lead_in):
+            text.append(line.text)
+        i += 1
+    description = _join(text)
+    return {"name": _join(name).capitalize(), "trick": False, **entry,
+            "graded": words["grade"].casefold() in description.casefold(),
+            "description": description, "page": head.page}, None
+
+
+def _tricks(lines: List[Line], spells: List, words: Dict[str, str],
+            fonts: Dict[str, str]) -> List[Dict[str, Any]]:
+    """A trick list runs down both columns from its heading to the next spell, and
+    belongs to that spell's school. A heading with no spell within two pages is
+    rules text about tricks, not a list."""
+    starts = {i for i, _ in spells}
+    found = []
+    for h, head in enumerate(lines):
+        if not (fonts["heading"] in head.font and head.size >= HEADING_SIZE
+                and _squash(head.text) == _squash(words["tricks"])):
+            continue
+
+        def above(line):
+            return line.page == head.page and line.top < head.top - 2
+
+        after = next(((i, s) for i, s in spells if i > h and not above(lines[i])), None)
+        if after is None or lines[after[0]].page > head.page + 2:
+            continue
+        spell = after[1]
+        current, previous, closed = None, None, set()
+        for i, line in enumerate(lines):
+            if line.page < head.page or above(line) or (line.page == head.page and i == h):
+                continue
+            if line.page > head.page + 2 or (line.page > head.page and closed):
+                break
+            if i in starts:
+                closed.add((line.page, line.column))
+            if (line.page, line.column) in closed:
+                continue
+            if (fonts["heading"] in line.font and "Bold" in line.font
+                    and 8.5 <= line.size < HEADING_SIZE and ":" in line.text
+                    and not line.text.startswith(words["level"])):
+                name, _, text = line.text.partition(":")
+                current = {"name": name.strip(), "trick": True, "level": 0,
+                           "school_of": spell["name"], "description": [text.strip()],
+                           "page": line.page}
+                found.append(current)
+                previous = line
+            elif (current and fonts["body"] in line.font
+                  and (line.page, line.column) == (previous.page, previous.column)
+                  and 0 < line.top - previous.top <= 14):
+                current["description"].append(line.text)
+                previous = line
+            else:
+                current = None
+    for trick in found:
+        trick["description"] = _join(trick["description"])
+    return found
+
+
+def resolve_schools(entries: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """Give every spell and trick its `school`: the requirement, or when that
+    names another spell, that spell's school."""
+    spells = {_squash(e["name"]): e for e in entries if not e["trick"]}
+
+    def plain(text):
+        return " ".join(text.replace("\u00ad", "").split()).casefold()
+
+    def school(spell, seen):
+        wanted = plain(spell["requirement"])
+        # Whole words only: a spell name may be the start of a school's name.
+        named = sorted((k for k, other in spells.items() if k not in seen and re.search(
+            rf"(?<![\w-]){re.escape(plain(other['name']))}(?![\w-])", wanted)),
+            key=len, reverse=True)
+        if named:
+            return school(spells[named[0]], seen | {named[0]})
+        return spell["requirement"]
+
+    for entry in entries:
+        if not entry["trick"]:
+            entry["school"] = school(entry, {_squash(entry["name"])})
+    for entry in entries:
+        if entry["trick"]:
+            source = spells.get(_squash(entry.pop("school_of", "")))
+            entry["school"] = source["school"] if source else None
+    return entries
+
+
+def parse_mishaps(lines: List[Line], layout: Dict[str, Any]) -> List[str]:
+    """The D20 table under `D20 <mishaps>`, read from whole-width lines."""
+    title = _squash(layout["spells"]["mishaps"])
+    rows: List[List[str]] = []
+    page, number_x = None, 0.0
+    for line in lines:
+        if page is None:
+            if _squash(line.text).endswith("20" + title):
+                page = line.page
+            continue
+        if line.page != page or len(rows) > 20:
+            break
+        if layout["fonts"]["heading"] not in line.font:
+            continue
+        row = re.match(r"^(\d{1,2})\s+(\S.*)$", line.text)
+        if row and int(row.group(1)) == len(rows) + 1:
+            rows.append([row.group(2)])
+            number_x = line.x0
+        elif rows and line.x0 > number_x + 5:
+            rows[-1].append(line.text)
+    return [_join(r) for r in rows] if len(rows) == 20 else []
+
+
+def write_spells(pdfs: List[str], world_state_dir: str = None) -> Dict[str, Any]:
+    """Spells, tricks and the mishap table from `pdfs` into the active campaign's
+    spells.json. Only the books given are used; earlier files win."""
+    campaign, layout = _campaign_layout(world_state_dir)
+    if not (layout.get("spells") or {}).get("level"):
+        raise ValueError("ruleset.json has no `layout.spells` words - see "
+                         "`gm-extract.sh tables-schema`")
+    parsed, mishaps, report = [], [], []
+    for pdf in pdfs:
+        if not Path(pdf).is_file():
+            raise ValueError(f"no such file: {pdf}")
+        entries, problems = parse_spells(read_lines(pdf), layout)
+        for entry in entries:
+            entry["source"] = Path(pdf).name
+        parsed.append(entries)
+        mishaps = mishaps or parse_mishaps(read_lines(pdf, columns=False), layout)
+        report.append({"source": Path(pdf).name, "problems": problems,
+                       "count": sum(not e["trick"] for e in entries),
+                       "tricks": sum(e["trick"] for e in entries)})
+    merged = resolve_schools(merge_by_name(parsed))
+    if not merged:
+        raise ValueError("found no spells in the given files")
+    data = {"spells": merged, "mishaps": mishaps,
+            "sources": [Path(p).name for p in pdfs]}
+    if not JsonOperations(str(campaign)).save_json("spells.json", data):
+        raise ValueError("could not save spells.json")
+    schools: Dict[str, List[int]] = {}
+    for entry in merged:
+        schools.setdefault(str(entry["school"]), [0, 0])[entry["trick"]] += 1
+    return {"file": "spells.json", "total": len(merged), "mishaps": len(mishaps),
+            "schools": schools, "sources": report}
+
+
 # ---------------------------------------------------------------- writing
+
+def _campaign_layout(world_state_dir: str = None):
+    campaign = CampaignManager(world_state_dir or "world-state").get_active_campaign_dir()
+    if campaign is None:
+        raise ValueError("no active campaign")
+    layout = WorldKit(world_state_dir).ruleset.get("layout")
+    if not layout:
+        raise ValueError("ruleset.json has no `layout` profile - see "
+                         "`gm-extract.sh tables-schema`")
+    return campaign, layout
+
 
 def merge_by_name(sources: List[List[Dict[str, Any]]]) -> List[Dict[str, Any]]:
     """Earlier sources win when two books describe the same name."""
@@ -267,13 +523,7 @@ def write(kind: str, pdfs: List[str], world_state_dir: str = None) -> Dict[str, 
     The report holds counts and page numbers only, never names or text, so
     reading an adventure book in does not spoil it.
     """
-    campaign = CampaignManager(world_state_dir or "world-state").get_active_campaign_dir()
-    if campaign is None:
-        raise ValueError("no active campaign")
-    layout = WorldKit(world_state_dir).ruleset.get("layout")
-    if not layout:
-        raise ValueError("ruleset.json has no `layout` profile - see "
-                         "`gm-extract.sh tables-schema`")
+    campaign, layout = _campaign_layout(world_state_dir)
     parsed, report = [], []
     for pdf in pdfs:
         if not Path(pdf).is_file():
@@ -297,15 +547,20 @@ def write(kind: str, pdfs: List[str], world_state_dir: str = None) -> Dict[str, 
 
 def main():
     json_mode = wants_json()
-    parser = argparse.ArgumentParser(description="Read Dragonbane abilities or monsters from PDFs")
-    parser.add_argument("kind", choices=["abilities", "monsters"])
+    parser = argparse.ArgumentParser(description="Read Dragonbane abilities, monsters or spells from PDFs")
+    parser.add_argument("kind", choices=["abilities", "monsters", "spells"])
     parser.add_argument("pdfs", nargs="+", help="Earlier files win on duplicate names")
     args = parser.parse_args(strip_json_flag(sys.argv[1:]))
     try:
-        result = write(args.kind, args.pdfs)
+        result = (write_spells(args.pdfs) if args.kind == "spells"
+                  else write(args.kind, args.pdfs))
     except ValueError as e:
         sys.exit(emit_error(e, json_mode))
     lines = [f"{result['total']} in {result['file']}"]
+    if args.kind == "spells":
+        lines.append(f"  mishap table: {result['mishaps']} rows")
+        lines += [f"  {school}: {n[0]} spells, {n[1]} tricks"
+                  for school, n in result["schools"].items()]
     for source in result["sources"]:
         pages = ", ".join(f"p.{p['page']} ({p['problem']})" for p in source["problems"])
         lines.append(f"  {source['source']}: {source['count']}"
