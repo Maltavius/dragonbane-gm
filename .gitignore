@@ -89,3 +89,6 @@ index.html
 # Remotion demo video (local build workspace — entire folder ignored)
 video/
 world-state/archive/
+
+# Tables transcribed from the rule books (copyrighted): keep out of the repo
+world-kits/*/private/

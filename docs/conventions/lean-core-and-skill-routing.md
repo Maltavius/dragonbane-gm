@@ -70,6 +70,10 @@ enforcement tier is "tested prompt", one step below "lint rule".
 
 `gm-skills`, `gm-social`, and `gm-conditions` load freely as judgment frameworks, but
 their DC ladders and 5e condition lists apply only when the KIT block says `dnd5e`.
+`gm-skills` and `gm-conditions` also open with a Drakar och Demoner section, keyed on the
+KIT block's `resolution: d20-roll-under` rather than on `kit`; it covers rolling through
+`gm-roll.sh`, pushing, and the six conditions. `gm-combat` does the same: its Drakar och
+Demoner section sits above the 5e STEP 0 guard.
 `gm-dungeon` and `gm-craft` stay kit-agnostic.
 
 ## Related

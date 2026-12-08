@@ -212,7 +212,7 @@ When `gm-session.sh start` or `move` runs, it queries source material for the cu
 
 ### Present Scene
 
-Show where they are, who is present, and what is happening, plus the header vitals (level, HP, XP, gold, status). No fenced boxes; phone-friendly.
+Show where they are, who is present, and what is happening, plus the header vitals (level, HP, XP, gold, status). A kit with progression `skill-marks` has no level or XP: leave them out. No fenced boxes; phone-friendly.
 
 During combat, convey the round, whose turn, combatant HP/status, and the roll result. When loot lands, convey what was found and its worth (persist first).
 
@@ -227,7 +227,7 @@ Now you're playing. For every player action, follow the workflows in CLAUDE.md:
 3. **Persist** - Save all state changes
 4. **Narrate Result** - Describe what happens
 5. **Enforce Campaign Rules** - Apply any campaign-specific rules from campaign-overview.json's `campaign_rules` section
-6. **Check for XP** - After significant scenes
+6. **Check for XP** - After significant scenes (never for progression `skill-marks`)
 7. **Ask** - "What do you do?"
 
 Repeat.
@@ -237,6 +237,9 @@ Repeat.
 ## ENDING SESSION
 
 When player says they're done:
+
+**Kit progression `skill-marks`:** if the questions were not already asked at a save this
+session, run the `gm-skills` end-of-session steps first.
 
 ```bash
 bash tools/gm-session.sh end "[brief summary of what happened]"
@@ -268,6 +271,11 @@ When the PC dies (see Stakes & Death / 0-HP rules in CLAUDE.md):
 **Invoked via:** `/gm save`
 
 Execute comprehensive save workflow:
+
+**Kit progression `skill-marks` (Drakar och Demoner):** the save closes the session's
+experience first. Follow "end of session" in the `gm-skills` skill: the questions, the
+player's choice of skills (companions too), then the improvement rolls. Do this once per
+session; if play only pauses, ask whether the session is over before asking the questions.
 
 ### 1. End Session with Summary
 ```bash

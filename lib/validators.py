@@ -33,7 +33,7 @@ class Validators:
             return False, "Name too long (max 100 characters)"
 
         # Check characters
-        pattern = r"^[a-zA-Z0-9\s\-']+$"
+        pattern = r"^(?:[^\W_]|[\s\-'])+$"  # any Unicode letter or digit
         if not re.match(pattern, name):
             return False, "Invalid name. Use only letters, numbers, spaces, hyphens, and apostrophes"
 

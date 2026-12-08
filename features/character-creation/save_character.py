@@ -170,6 +170,13 @@ def save_character(character_data):
         if vital != 'hp' and vital in character_data:
             character[vital] = character_data[vital]
 
+    # A roll-under sheet (Drakar och Demoner) carries many fields of its own:
+    # keep everything authored rather than trimming to the list above.
+    if kit.resolution_model() == 'd20-roll-under':
+        for key, value in character_data.items():
+            if key != 'attributes' and key != 'visual_appearance':
+                character[key] = value
+
     # Get the active campaign directory
     campaign_mgr = CampaignManager()
     campaign_dir = campaign_mgr.get_active_campaign_dir()

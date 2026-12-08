@@ -1,0 +1,115 @@
+{
+  "level": 1,
+  "conditions": [],
+  "skills": {
+    "Bestiologi": 14,
+    "Bluffa": 6,
+    "Fingerfärdighet": 6,
+    "Finna dolda ting": 14,
+    "Främmande språk": 14,
+    "Hantverk": 4,
+    "Hoppa & klättra": 5,
+    "Jakt & fiske": 5,
+    "Köpslå": 6,
+    "Läkekonst": 14,
+    "Myter & legender": 14,
+    "Rida": 5,
+    "Simma": 5,
+    "Sjökunnighet": 7,
+    "Smyga": 10,
+    "Undvika": 10,
+    "Uppträda": 6,
+    "Upptäcka fara": 14,
+    "Vildmarksvana": 14,
+    "Övertala": 12,
+    "Armborst": 5,
+    "Hammare": 4,
+    "Kniv": 5,
+    "Pilbåge": 5,
+    "Slagsmål": 4,
+    "Slunga": 5,
+    "Spjut": 4,
+    "Stav": 10,
+    "Svärd": 4,
+    "Yxa": 4
+  },
+  "secondary_skills": {
+    "Elementalism": {
+      "fv": 14,
+      "attribute": "INT"
+    }
+  },
+  "gold": 0,
+  "silver": 7,
+  "koppar": 0,
+  "smasaker": [
+    "Elddon"
+  ],
+  "rustning": null,
+  "hjalm": null,
+  "dodsslag": {
+    "lyckade": 0,
+    "misslyckade": 0
+  },
+  "forbattringskryss": [],
+  "vila": {
+    "snabb": false,
+    "kort": false
+  },
+  "name": "Ärkemäster Aodhan",
+  "race": "Människa",
+  "alder": "Gammal",
+  "class": "Magiker – Elementalist",
+  "svaghet": "Räddhågsen. Du går alltid i sista ledet.",
+  "utseende": "Lång och senig. Långt vitt skägg och buskiga ögonbryn. Nyfiken blick.",
+  "stats": {
+    "STY": 8,
+    "FYS": 11,
+    "SMI": 9,
+    "INT": 16,
+    "PSY": 18,
+    "KAR": 14
+  },
+  "skadebonus": {
+    "STY": null,
+    "SMI": null
+  },
+  "forflyttning": 8,
+  "barformaga": 4,
+  "features": [
+    "Anpasslig",
+    "Magi",
+    "Flamma",
+    "Pelare",
+    "Vindpust",
+    "Värma/kyla",
+    "Rökpuff",
+    "Tända"
+  ],
+  "equipment": [
+    "Formelbok",
+    "Fackla"
+  ],
+  "minnessak": "Sliten dagbok full med dina erfarenheter och upptäckter.",
+  "hp": {
+    "current": 11,
+    "max": 11
+  },
+  "vp": {
+    "current": 18,
+    "max": 18
+  },
+  "vapen": [
+    {
+      "namn": "Trästav",
+      "grepp": "2h",
+      "rackvidd": "2",
+      "skada": "T8",
+      "brytvarde": 9,
+      "egenskaper": [
+        "Krossande",
+        "Fällande"
+      ]
+    }
+  ]
+}

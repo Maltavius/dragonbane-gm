@@ -69,6 +69,73 @@ if [ ! -f "$CHAR" ]; then
     exit 0
 fi
 
+# --- Drakar och Demoner (d20 roll-under) ------------------------------------
+# Its own sheet and Swedish HUD: no level, XP, AC or gp. Every other campaign
+# falls through to the layout below.
+MODEL=$(jq -r '.resolution | if type == "object" then .model else . end // empty' "$CAMP/ruleset.json" 2>/dev/null)
+if [ "$MODEL" = "d20-roll-under" ]; then
+    # Print one value, or "–" when it is missing or the file cannot be read.
+    field() {
+        local v
+        v=$(jq -r "($2) // empty | tostring | gsub(\"[[:cntrl:]]\"; \" \")" "$1" 2>/dev/null)
+        printf '%s' "${v:-–}"
+    }
+    num() { case "$1" in ''|*[!0-9]*) return 1 ;; esac; }
+
+    NAME=$(field "$CHAR" '.name');          RACE=$(field "$CHAR" '.race')
+    CLASS=$(field "$CHAR" '.class');        STATUS=$(field "$CHAR" '.status')
+    HP_CUR=$(field "$CHAR" '.hp.current');  HP_MAX=$(field "$CHAR" '.hp.max')
+    VP_CUR=$(field "$CHAR" '.vp.current');  VP_MAX=$(field "$CHAR" '.vp.max')
+    ARMOUR=$(field "$CHAR" '.rustning.skyddsvarde')
+    HELMET=$(field "$CHAR" '.hjalm.skyddsvarde')
+    GM=$(field "$CHAR" '.gold'); SM=$(field "$CHAR" '.silver'); KM=$(field "$CHAR" '.koppar')
+    CONDS=$(jq -r '(.conditions // []) | join(", ")' "$CHAR" 2>/dev/null)
+    LOC=$(field "$OVER" '.player_position.current_location')
+    DATE=$(field "$OVER" '.current_date');  TOD=$(field "$OVER" '.time_of_day')
+
+    # KP drives the bar colour, the frame and the status word.
+    FILLED=0; HPC="$DIM"; STATE="–"; STATEC="$DIM"; RULEC="$FAINT"; ORNC="$TEAL"
+    if num "$HP_CUR" && num "$HP_MAX" && [ "$HP_MAX" -gt 0 ]; then
+        FILLED=$(( HP_CUR * 10 / HP_MAX ))
+        [ "$FILLED" -gt 10 ] && FILLED=10
+        if   [ $(( HP_CUR * 100 )) -ge $(( HP_MAX * 75 )) ]; then
+            HPC="$GREEN"; STATE="Oskadd"
+        elif [ $(( HP_CUR * 100 )) -ge $(( HP_MAX * 30 )) ]; then
+            HPC="$AMBER"; STATE="Sårad"; STATEC="$AMBER"; RULEC="$AMBER"; ORNC="$AMBER"
+        else
+            HPC="$RED"; STATE="Svårt sårad"
+            STATEC="${BOLD}${RED}"; RULEC="$STATEC"; ORNC="$STATEC"
+        fi
+        if [ "$HP_CUR" -eq 0 ]; then
+            STATE="Döende · dödsslag $(field "$CHAR" '.dodsslag.lyckade') lyckade / $(field "$CHAR" '.dodsslag.misslyckade') misslyckade"
+        fi
+    fi
+    if [ "$STATUS" = "dead" ]; then
+        FILLED=0; HPC="$RED"; STATE="Död"
+        STATEC="${BOLD}${RED}"; RULEC="$STATEC"; ORNC="$STATEC"
+    fi
+
+    BAR=""
+    for (( i = 0; i < 10; i++ )); do
+        if [ "$i" -lt "$FILLED" ]; then BAR+="█"; else BAR+="░"; fi
+    done
+    # A helmet adds to the armour value; the total is shown, then its share.
+    DEFENCE="$ARMOUR"
+    if num "$HELMET"; then
+        BASE=0; num "$ARMOUR" && BASE="$ARMOUR"
+        DEFENCE="$(( BASE + HELMET )) (varav hjälm $HELMET)"
+    fi
+    TAIL="${STATEC}${STATE}${RESET}"
+    [ -n "$CONDS" ] && TAIL+=" ${SEP} ${AMBER}${CONDS}${RESET}"
+
+    divider "$RULEC" "$ORNC"
+    printf '%s\n' "${TEAL}⚔ ${BOLD}${NAME}${RESET}  ${DIM}${RACE} ${CLASS}${RESET}  ${SEP}  ${AMBER}${LOC}${RESET}"
+    printf '%s\n' "  KP ${HPC}${BAR}${RESET} ${HP_CUR}/${HP_MAX} ${SEPV} VP ${VP_CUR}/${VP_MAX} ${SEPV} ${DIM}Rustning${RESET} ${DEFENCE} ${SEPV} ${GOLD}${GM} gm ${SM} sm ${KM} km${RESET} ${SEPV} ${TAIL}"
+    printf '  %s%s %s %s%s\n' "$DIM" "$DATE" "$SEP" "$TOD" "$RESET"
+    divider "$RULEC" "$ORNC"
+    exit 0
+fi
+
 # --- Character fields -------------------------------------------------------
 IFS=$'\t' read -r NAME RACE CLASS LEVEL AC GP HP_CUR HP_MAX XP_CUR XP_NEXT LOC < <(
     jq -r '

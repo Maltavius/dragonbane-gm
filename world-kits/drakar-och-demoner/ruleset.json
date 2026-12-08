@@ -1,0 +1,67 @@
+{
+  "name": "Drakar och Demoner",
+  "kit": "dragonbane",
+  "stat_schema": {
+    "attributes": ["STY", "FYS", "SMI", "INT", "PSY", "KAR"],
+    "vitals": ["hp", "vp"]
+  },
+  "progression": {"model": "skill-marks"},
+  "resolution": {"model": "d20-roll-under"},
+  "push_rolls": true,
+  "skills": [
+    {"name": "Bestiologi", "attribute": "INT"},
+    {"name": "Bluffa", "attribute": "KAR"},
+    {"name": "Fingerfärdighet", "attribute": "SMI"},
+    {"name": "Finna dolda ting", "attribute": "INT"},
+    {"name": "Främmande språk", "attribute": "INT"},
+    {"name": "Hantverk", "attribute": "STY"},
+    {"name": "Hoppa & klättra", "attribute": "SMI"},
+    {"name": "Jakt & fiske", "attribute": "SMI"},
+    {"name": "Köpslå", "attribute": "KAR"},
+    {"name": "Läkekonst", "attribute": "INT"},
+    {"name": "Myter & legender", "attribute": "INT"},
+    {"name": "Rida", "attribute": "SMI"},
+    {"name": "Simma", "attribute": "SMI"},
+    {"name": "Sjökunnighet", "attribute": "INT"},
+    {"name": "Smyga", "attribute": "SMI"},
+    {"name": "Undvika", "attribute": "SMI"},
+    {"name": "Uppträda", "attribute": "KAR"},
+    {"name": "Upptäcka fara", "attribute": "INT"},
+    {"name": "Vildmarksvana", "attribute": "INT"},
+    {"name": "Övertala", "attribute": "KAR"},
+    {"name": "Armborst", "attribute": "SMI", "ranged": true},
+    {"name": "Hammare", "attribute": "STY"},
+    {"name": "Kniv", "attribute": "SMI"},
+    {"name": "Pilbåge", "attribute": "SMI", "ranged": true},
+    {"name": "Slagsmål", "attribute": "STY"},
+    {"name": "Slunga", "attribute": "SMI", "ranged": true},
+    {"name": "Spjut", "attribute": "STY"},
+    {"name": "Stav", "attribute": "SMI"},
+    {"name": "Svärd", "attribute": "STY"},
+    {"name": "Yxa", "attribute": "STY"}
+  ],
+  "creation": {
+    "attribute_roll": "4d6kh3",
+    "kin": [
+      {"name": "Människa", "max_roll": 4, "movement": 10},
+      {"name": "Halvling", "max_roll": 7, "movement": 8},
+      {"name": "Dvärg", "max_roll": 9, "movement": 8},
+      {"name": "Alv", "max_roll": 10, "movement": 10},
+      {"name": "Anka", "max_roll": 11, "movement": 8},
+      {"name": "Vargfolk", "max_roll": 12, "movement": 12}
+    ],
+    "ages": [
+      {"name": "Ung", "max_roll": 3, "trained": 8, "modifiers": {"SMI": 1, "FYS": 1}},
+      {"name": "Medelålders", "max_roll": 5, "trained": 10, "modifiers": {}},
+      {"name": "Gammal", "max_roll": 6, "trained": 12, "modifiers": {"STY": -2, "SMI": -2, "FYS": -2, "INT": 1, "PSY": 1}}
+    ],
+    "profession_skills_required": 6,
+    "base_chance": [[5, 3], [8, 4], [12, 5], [15, 6], [18, 7]],
+    "movement_by_smi": [[6, -4], [9, -2], [12, 0], [15, 2], [18, 4]],
+    "damage_bonus": [[12, null], [16, "T4"], [18, "T6"]],
+    "secondary_skill_attribute": "INT"
+  },
+  "ability_effects": [
+    {"ability": "Simfötter", "skill": "Simma", "effect": "fördel"}
+  ]
+}

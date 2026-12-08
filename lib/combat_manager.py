@@ -133,6 +133,13 @@ def main():
     sub.add_parser('status')
     sub.add_parser('end')
 
+    # A roll-under world (Drakar och Demoner) fights by its own rules.
+    from world_kit import WorldKit
+    if WorldKit().resolution_model() == 'd20-roll-under':
+        import dod_combat
+        dod_combat.main(strip_json_flag(sys.argv[1:]), wants_json())
+        return
+
     json_mode = wants_json()
     args = parser.parse_args(strip_json_flag(sys.argv[1:]))
     if not args.action:

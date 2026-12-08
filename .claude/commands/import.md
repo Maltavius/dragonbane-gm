@@ -122,8 +122,19 @@ places). Nodes with no edges are a cast list, not a world; a couple of real
 relationships (the villain's faction vs the player's, the caravan vs the hunt)
 pay off in every scene. Do not build a full relationship map.
 
-Kit — `dnd5e` only when the file is a D&D module. Everything else is `custom`.
-D&D-lean resolution (d20, six abilities) is fine as the table's foundation.
+**Kit — ask which rule system applies. Never assume D&D**, not even when the file
+looks like a D&D module. Offer, and wait for the answer:
+
+1. **Drakar och Demoner** — copy `world-kits/drakar-och-demoner/ruleset.json`
+   (roll-under, `skill-marks` progression):
+   `cp world-kits/drakar-och-demoner/ruleset.json "$(bash tools/gm-campaign.sh path)/ruleset.json"`
+2. **D&D 5e** — `--kit dnd5e`, progression `xp-levels` or `milestone`.
+3. **The book's own world on a generic d20 core** — `--kit custom`.
+4. **Something else** — ask for attributes, how rolls resolve and how characters improve.
+   Say plainly if the engine does not support it.
+
+If `ruleset.json` already exists, show its kit and ask the player to confirm it.
+For options 2 and 3 (adjust the flags to the answer):
 
 ```bash
 CAMPAIGN_DIR=$(bash tools/gm-campaign.sh path)
@@ -158,6 +169,20 @@ Primitives: **named_track** (a Menace/Dread/Corruption meter with threshold beat
 **price_roll** (forbidden power exacts a cost), **reaction_roll** (reputation shifts
 an NPC's opening stance), **guarded_payoff** (treasure guarded/cursed — roll before
 the hand closes). They ride into every scene as YOUR WORLD'S SIGNATURE SYSTEMS.
+
+**Drakar och Demoner only** (kit `resolution: d20-roll-under`; start `ruleset.json`
+from `world-kits/drakar-och-demoner/ruleset.json`): read abilities and monsters
+straight from the rule books. No agents, no RAG. Ask the player which PDFs in
+`source-material/` are which; **on duplicate names the file listed first wins**,
+so list the Monsterboken before the rulebook and the adventure.
+
+```bash
+bash tools/gm-extract.sh write-abilities "<regler.pdf>" "<monsterbok.pdf>"
+bash tools/gm-extract.sh write-monsters "<monsterbok.pdf>" "<regler.pdf>" "<aventyr.pdf>"
+```
+
+Tell the player only the counts and unread page numbers the command prints. Do not
+open `monsters.json` out loud: it can hold the adventure's surprises.
 
 Voice — verbatim excerpts only (the filter drops paraphrase):
 

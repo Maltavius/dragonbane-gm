@@ -18,6 +18,7 @@ sys.path.insert(0, str(Path(__file__).parent))
 from entity_manager import EntityManager, npcs_present
 from character_schema import to_flat
 from schemas import PLOT_TYPE_SORT
+from game_core import carry_load, marked_skills
 from world_kit import WorldKit
 
 
@@ -625,6 +626,8 @@ class SessionManager(EntityManager):
             lines.append(f"kit: {kit.kit()}")
             lines.append(f"name: {kit.name()}")
             lines.append(f"resolution: {kit.resolution_model()}")
+            if kit.resolution_model() == "d20-roll-under":
+                lines.append(f"push_rolls: {'ON' if kit.push_rolls() else 'OFF'}")
             lines.append(f"progression: {kit.progression_model()}")
             lines.append(f"vitals: {', '.join(vitals) if vitals else '(none)'}")
             lines.append(f"skills: {', '.join(skills) if skills else '(none)'}")
@@ -884,8 +887,20 @@ class SessionManager(EntityManager):
             gold = char.get('gold', 0)
             conditions = char.get('conditions', [])
             cond_str = ', '.join(conditions) if conditions else '(none)'
-            lines.append(f"{name} - Level {level} {race} {cls} | HP: {hp_cur}/{hp_max} | AC: {ac} | XP: {xp_val} | Gold: {gold}")
+            levels = kit is None or kit.uses_levels()
+            lvl_part = f"Level {level} " if levels else ""
+            xp_part = f" | XP: {xp_val}" if levels else ""
+            lines.append(f"{name} - {lvl_part}{race} {cls} | HP: {hp_cur}/{hp_max} | AC: {ac}{xp_part} | Gold: {gold}")
+            if not levels:
+                lines.append(f"Förbättringskryss: {', '.join(marked_skills(char)) or '(inga)'}")
             lines.append(f"Conditions: {cond_str}")
+            if kit is not None and kit.resolution_model() == "d20-roll-under":
+                load = carry_load(char)
+                warning = (" ⚠ ÖVERBELASTAD: STY-slag för att förflytta sig"
+                           if load['overloaded'] else "")
+                lines.append(f"Packning: {load['used']}/{load['capacity']}{warning}")
+                if len(char.get('vapen') or []) > 3:
+                    lines.append("⚠ Fler än tre vapen till hands")
         else:
             lines.append("No character found.")
 
@@ -910,7 +925,8 @@ class SessionManager(EntityManager):
                 cond_str = f" [{', '.join(conditions)}]" if conditions else ""
                 desc = self._truncate(npc_data.get('description', ''), 180, full)
 
-                lines.append(f"{npc_name} (Lvl {level} {race} {cls}) HP: {hp['current']}/{hp['max']} AC: {ac}{cond_str}")
+                lvl_part = f"Lvl {level} " if kit is None or kit.uses_levels() else ""
+                lines.append(f"{npc_name} ({lvl_part}{race} {cls}) HP: {hp['current']}/{hp['max']} AC: {ac}{cond_str}")
                 if desc:
                     lines.append(f"  {desc}")
 

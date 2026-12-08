@@ -5,6 +5,10 @@ description: The system-agnostic engine and the per-campaign ruleset that config
 sources:
   - { resource: /lib/game_core.py }
   - { resource: /lib/world_kit.py }
+  - { resource: /lib/roll_under.py }
+  - { resource: /lib/dod_combat.py }
+  - { resource: /lib/dod_books.py }
+  - { resource: /lib/dod_chargen.py }
   - { resource: /lib/overview_seed.py }
 generated: { by: claude-opus-4-8[1m], at: 2026-08-15T16:22:00Z }
 ---
@@ -41,7 +45,7 @@ feeds the fallback. See [scene-context](scene-context.md).
 ## The resolution model is executed, not just declared
 
 `resolution.model` picks the dice a check is actually rolled on — `resolve_check`
-dispatches on it, so a 2d6 world rolls 2d6 rather than a d20 wearing a 2d6 label. Three
+dispatches on it, so a 2d6 world rolls 2d6 rather than a d20 wearing a 2d6 label. Four
 models ship:
 
 | Model | Roll | Success | Crit / fumble |
@@ -49,8 +53,9 @@ models ship:
 | `d20-vs-dc` (default) | 1d20 + mod | total ≥ DC | natural 20 / natural 1 |
 | `2d6-plus-mod` | 2d6 + mod | total ≥ DC | 12 / 2 |
 | `dice-pool` | N d6, N = the modifier (min 1) | successes ≥ DC | all dice hit / none do |
+| `d20-roll-under` | 1d20, extra dice per net boon/bane | die ≤ skill value, passed as the modifier; DC ignored | natural 1 / natural 20 |
 
-All three return the same keys (`die`, `modifier`, `total`, `dc`, `success`, `margin`,
+All four return the same core keys (`die`, `modifier`, `total`, `dc`, `success`, `margin`,
 `critical`), so callers do not branch. In the pool, `die` carries the success count and
 `modifier` the pool size, and the DC is **successes required**, not a total to beat. The
 face that counts as a success is `target` (default 5), and `advantage`/`disadvantage`
@@ -58,11 +63,96 @@ means an extra/fewer die rather than a second d20.
 
 `opposed_check` takes the same optional `model` and rolls both sides on it, ranking them
 on that model's own axis — totals for d20 and 2d6, success counts for a pool. A contest
-has no DC, so each side is resolved at DC 0 and only its axis value is read.
+has no DC, so each side is resolved at DC 0 and only its axis value is read. Roll-under is
+the exception: `contest_winner` makes the active party (`a`) win only on a success, on a
+lower or equal die. With `open_contest` there is no active party, and `tie` (both fail, or
+equal successful dice) means roll again.
 
 The `model` argument is optional on both and defaults to `d20-vs-dc`, which is why every
 pre-existing caller — including the whole `dnd5e` path — is unaffected. `WorldKit.resolve()`
 and `WorldKit.oppose()` are the doors that supply the campaign's model.
+
+## `d20-roll-under`: Drakar och Demoner
+
+The skill value is passed as `modifier` and `dc` is ignored. A 1 always succeeds
+(*drakslag*), a 20 always fails (*demonslag*). `advantage` may be a list: boons and banes
+cancel one for one and each one left over adds a d20, keeping the lowest for a boon and the
+highest for a bane. Six conditions (`ROLL_UNDER_CONDITIONS`) each add one bane on rolls
+against one attribute, when the caller passes `attribute` and `conditions`. On top of the
+common keys the result carries `rolls`, `advantage` (net count) and `attribute`.
+
+## Pushing a roll
+
+An optional rule, off unless `ruleset.json` has `"push_rolls": true` (the literal boolean).
+`game_core.push_check` is the pure half: it rerolls every die with the original net
+boons/banes and returns the chosen `condition` for the caller to persist. The new condition
+does not affect the reroll. It raises before any die is rolled when:
+
+- the roll succeeded (a die under the value that **lost an opposed roll** counts as failed)
+- the die was a 20, the roll was already pushed, or it was marked unpushable
+- the character already has all six conditions, or already has the chosen one
+
+`lib/roll_under.py` is the stateful half: it checks the flag and that the name is the PC's,
+judges the push against `last-roll.json` (so only the PC's latest roll can be pushed, and
+NPC rolls, which are never recorded, cannot), and saves the condition through
+`PlayerManager.modify_condition` whether or not the reroll succeeded. In an opposed roll
+only the PC's die is rerolled and compared with the opponent's old one; only the active
+party may push, or either side of an open contest. A tie cannot be pushed.
+
+## Roll-under needs state, so it has its own door
+
+`bash tools/gm-roll.sh` (`check`, `opposed`, `push`, `death`) is how a campaign rolls;
+`dice.py` alone bypasses everything below.
+
+- **Value:** the sheet's `stats`, `skills` or `secondary_skills`. A missing value is an
+  error, never a guess. `--fv` is required for NPCs and overrides the sheet for the PC.
+- **Skill → attribute:** `ruleset.skills`, else the secondary skill's own entry on the sheet.
+- **Automatic modifiers, each with its reason in the output:** conditions; `rustning` /
+  `hjalm` `nackdel_pa` (`avståndsattacker` covers skills marked `ranged`, or `--avstand`);
+  `ruleset.ability_effects` matched against the sheet's `features`. Armour and abilities
+  apply to skill rolls only.
+- **Writes:** death-roll counts, T6 KP after three successes, and improvement marks
+  (`forbattringskryss`) for a dragon or demon on a skill. Three failed death rolls are
+  reported, not persisted as death.
+
+`PlayerManager.modify_hp` keeps the count honest under this model: damage at 0 KP is a
+failed death roll, and any healing above 0 clears it.
+
+Advancement is also there, under progression model `skill-marks` (no level or XP; XP awards
+are refused): `session-end` (the questions and selectable skills), `mark`, `improve` (a d20
+per mark, higher than the value raises it, cap 18, marks erased), `teacher`, and `weakness`.
+`--member` runs these and skill checks on a companion's sheet. The player answers the
+questions, as `gm-skills` describes. A hero ability at 18 is announced, not added.
+
+`carry_load` computes encumbrance, shown in the scene brief as `Packning: used/capacity`.
+
+## Roll-under combat and book data
+
+`combat_manager.py` hands over to `lib/dod_combat.py` when the kit is `d20-roll-under`.
+Initiative is cards 1-10 redrawn each round, one per Handlingskraft for a monster, one
+shared per `--group`. Monster attacks come from the T6 table, hit automatically and never
+repeat the previous one. The PC's KP stays on the sheet. Damage dice, damage bonus, armour
+and weapon breakage are not computed.
+
+`lib/dod_books.py` (`gm-extract.sh write-abilities` / `write-monsters`) reads the PDFs by
+font and column, with no LLM or RAG, into the campaign's `abilities.json` /
+`monsters.json`. Earlier files win on duplicate names, and editions can differ. It reports
+unread **page numbers** only, never names or text, and some pages do not parse: check the
+report. Book text stays in the campaign folder, never in the repo.
+
+With the `player_rolls` preference on, a PC `check` / `opposed` / `push` / `death` without
+`--slag` only previews what to throw; `--slag` takes 1-20, `drakslag` or `demonslag`.
+
+A starting ruleset is in `world-kits/drakar-och-demoner/ruleset.json`.
+
+## Roll-under character creation
+
+`lib/dod_chargen.py` (`gm-chargen.sh`) rolls and calculates; the player chooses, and a
+random table is used only with `--sla`. Attributes are rolled once, in sheet order, with one
+swap. Numbers come from `ruleset.creation`. The book's tables (kin, professions, gear,
+names) are **not in the repo**: they are read from
+`world-kits/drakar-och-demoner/private/chargen.json`, which git ignores, so a fresh clone
+cannot create a character until that file is copied over. Spells are free text.
 
 ## Ruleset syntax is normalized before the core sees it
 

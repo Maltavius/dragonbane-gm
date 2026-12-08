@@ -18,6 +18,7 @@ ruleset.json shape:
   "progression": { "model": "resource-axis", "resource": "viewers",
                    "tiers": [1000000, 1000000000] },
   "resolution": { "model": "d20-vs-dc" },
+  "push_rolls": false,           # optional rule, d20-roll-under only
   "active_agents": ["monster-manual", "loot-dropper"],
   "skills": ["might", "guile"],  # optional; absent → []
   "signature_systems": [ { "name": "...", "summary": "...", "rules": "..." } ],
@@ -107,6 +108,14 @@ class WorldKit:
     def resolution_model(self) -> str:
         return self.resolution()["model"]
 
+    def push_rolls(self) -> bool:
+        """Whether the optional push-your-roll rule is on (d20-roll-under)."""
+        return self.ruleset.get("push_rolls") is True
+
+    def uses_levels(self) -> bool:
+        """False when the kit has no level or XP to show or award."""
+        return self.progression.name != 'skill-marks'
+
     def progression_model(self) -> str:
         prog = self.ruleset.get("progression") or {}
         if isinstance(prog, str):
@@ -147,6 +156,36 @@ class WorldKit:
                 names.append(str(item["name"]))
         return names
 
+    def is_ranged_skill(self, skill: str) -> bool:
+        """Whether ruleset.skills marks this skill `"ranged": true`."""
+        raw = self.ruleset.get("skills") or []
+        return isinstance(raw, list) and any(
+            isinstance(i, dict) and i.get("ranged") is True
+            and str(i.get("name")).casefold() == skill.casefold() for i in raw)
+
+    def ability_effects(self) -> List[Dict[str, str]]:
+        """Fixed boons/banes from abilities:
+        `{"ability": "Simfötter", "skill": "Simma", "effect": "fördel"}`."""
+        raw = self.ruleset.get("ability_effects") or []
+        return [e for e in raw if isinstance(e, dict)
+                and e.get("ability") and e.get("skill")
+                and e.get("effect") in ("fördel", "nackdel")]
+
+    def skill_attribute(self, skill: str) -> Optional[str]:
+        """The attribute a declared skill is based on, or None if undeclared.
+
+        Reads `"skills": [{"name": "Smyga", "attribute": "SMI"}]` or the dict
+        form `{"Smyga": "SMI"}`.
+        """
+        raw = self.ruleset.get("skills") or []
+        if isinstance(raw, dict):
+            pairs = list(raw.items())
+        else:
+            pairs = [(i.get("name"), i.get("attribute")) for i in raw if isinstance(i, dict)]
+        wanted = skill.casefold()
+        return next((a for n, a in pairs
+                     if str(n).casefold() == wanted and isinstance(a, str)), None)
+
     def signature_systems(self) -> List[Dict[str, str]]:
         """Normalize ruleset.signature_systems to a list of {name, summary}.
 
@@ -186,15 +225,19 @@ class WorldKit:
                 if isinstance(s, dict) and s.get("primitive") and s.get("name")]
 
     # --- play, driven through the generic core ---
-    def resolve(self, modifier: int = 0, dc: int = 10, advantage: str = None) -> Dict[str, Any]:
+    def resolve(self, modifier: int = 0, dc: int = 10, advantage: Any = None,
+                attribute: str = None, conditions: List[str] = None,
+                faces: List[int] = None) -> Dict[str, Any]:
         """Roll under THIS world's resolution model (d20, 2d6, dice pool, ...)."""
-        return resolve_check(modifier, dc, advantage, model=self.resolution())
+        return resolve_check(modifier, dc, advantage, model=self.resolution(),
+                             attribute=attribute, conditions=conditions, faces=faces)
 
     def oppose(self, modifier_a: int = 0, modifier_b: int = 0,
-               advantage_a: str = None, advantage_b: str = None) -> Dict[str, Any]:
+               advantage_a: Any = None, advantage_b: Any = None,
+               open_contest: bool = False) -> Dict[str, Any]:
         """Contest two sides under THIS world's resolution model."""
         return opposed_check(modifier_a, modifier_b, advantage_a, advantage_b,
-                             model=self.resolution())
+                             model=self.resolution(), open_contest=open_contest)
 
     def advance_progression(self, state: Dict[str, Any], **kw) -> Dict[str, Any]:
         return self.progression.advance(state, **kw)

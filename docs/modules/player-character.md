@@ -15,7 +15,7 @@ generated: { by: cursor-grok-4.6, at: 2026-08-14T19:39:48Z }
 
 Two shapes exist, and only one is written: **flat** (`name`, `hp`, `stats`, `level`,
 `gold` as top-level keys) is what the entire runtime reads — `player_manager`, the session
-brief, `gm-campaign.sh list`, and the jq statusline. The **open** shape
+brief, `gm-campaign.sh list`, and the jq statusline (a `d20-roll-under` campaign gets its own Swedish layout: KP, VP, armour, coins and conditions, no level or XP). The **open** shape
 (`identity`/`vitals`/`attributes`/…) is accepted on read and converted.
 
 `to_flat` and `to_open_schema` are lossless inverses. That matters for kit-agnosticism: a
@@ -64,10 +64,21 @@ Author the vital; do not rely on the default. `race`/`class` are required only f
 Declared kit vitals supplied at creation are carried onto the sheet. See
 [the schema reference](../schema-reference.md) for where the declaration lives.
 
+Under `d20-roll-under` (Drakar och Demoner) `save_character.py` keeps **every** authored
+field, because that sheet has many the fixed list above would drop. The dice read and write
+this sheet; see [game core and World Kit](game-core-and-world-kit.md) and
+[the schema reference](../schema-reference.md). Pushing a roll adds its condition through
+`modify_condition`, the same path as `gm-condition.sh`. Under the same model `modify_hp`
+counts damage at 0 KP as a failed death roll and clears the count on healing above 0.
+
+A new roll-under character is built by `gm-chargen.sh` (`lib/dod_chargen.py`), not by
+`save_character.py`; it writes `character.json` and sets `current_character`.
+
 ## One validator: `schemas.validate_character`
 
 Shape-agnostic (normalizes via `to_flat`), kit-aware: given a `WorldKit`, stats outside
-the kit's declared `stat_schema.attributes` are reported. Only `name` and `level` are
+the kit's declared `stat_schema.attributes` are reported, and a `d20-roll-under` kit adds
+type checks on the values the dice read. Only `name` and `level` are
 required — `race`/`class` are 5e-flavored and legitimately absent on a nameless traveler
 or a non-D&D character. Two caveats: an empty declared stat schema disables the kit check
 (which is what the auto-drafted ruleset ships with), and the open-vs-flat trap that once

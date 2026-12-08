@@ -1,0 +1,133 @@
+{
+  "level": 1,
+  "conditions": [],
+  "skills": {
+    "Bestiologi": 5,
+    "Bluffa": 6,
+    "Fingerfärdighet": 5,
+    "Finna dolda ting": 5,
+    "Främmande språk": 5,
+    "Hantverk": 7,
+    "Hoppa & klättra": 10,
+    "Jakt & fiske": 5,
+    "Köpslå": 6,
+    "Läkekonst": 5,
+    "Myter & legender": 10,
+    "Rida": 5,
+    "Simma": 5,
+    "Sjökunnighet": 5,
+    "Smyga": 5,
+    "Undvika": 5,
+    "Uppträda": 12,
+    "Upptäcka fara": 5,
+    "Vildmarksvana": 5,
+    "Övertala": 12,
+    "Armborst": 10,
+    "Hammare": 14,
+    "Kniv": 5,
+    "Pilbåge": 5,
+    "Slagsmål": 14,
+    "Slunga": 5,
+    "Spjut": 14,
+    "Stav": 5,
+    "Svärd": 14,
+    "Yxa": 14
+  },
+  "secondary_skills": {},
+  "gold": 0,
+  "silver": 10,
+  "koppar": 0,
+  "smasaker": [
+    "Elddon"
+  ],
+  "rustning": {
+    "namn": "Plåtrustning",
+    "skyddsvarde": 6,
+    "nackdel_pa": [
+      "Smyga",
+      "Undvika",
+      "Hoppa & klättra"
+    ]
+  },
+  "hjalm": null,
+  "dodsslag": {
+    "lyckade": 0,
+    "misslyckade": 0
+  },
+  "forbattringskryss": [],
+  "vila": {
+    "snabb": false,
+    "kort": false
+  },
+  "name": "Makander av Halvsundet",
+  "race": "Anka",
+  "alder": "Medelålders",
+  "class": "Riddare",
+  "svaghet": "Dumdristig. Du går alltid först när fara nalkas.",
+  "utseende": "Bastant, stark och enveten. Vaggande gång. Snar till vrede vid provokation, speciellt gällande ditt släkte eller din heder. Ler sällan.",
+  "stats": {
+    "STY": 16,
+    "FYS": 16,
+    "SMI": 10,
+    "INT": 12,
+    "PSY": 14,
+    "KAR": 13
+  },
+  "skadebonus": {
+    "STY": "T4",
+    "SMI": null
+  },
+  "forflyttning": 8,
+  "barformaga": 8,
+  "features": [
+    "Vresig",
+    "Simfötter",
+    "Förkämpe"
+  ],
+  "equipment": [
+    "Fackla"
+  ],
+  "minnessak": "Välsnidad pipa i svart horn (en gåva från din far).",
+  "hp": {
+    "current": 16,
+    "max": 16
+  },
+  "vp": {
+    "current": 14,
+    "max": 14
+  },
+  "vapen": [
+    {
+      "namn": "Stridsyxa",
+      "grepp": "1h",
+      "rackvidd": "2",
+      "skada": "2T8",
+      "brytvarde": 9,
+      "egenskaper": [
+        "Fällande",
+        "Huggande"
+      ]
+    },
+    {
+      "namn": "Kortsvärd",
+      "grepp": "1h",
+      "rackvidd": "2",
+      "skada": "T10",
+      "brytvarde": 12,
+      "egenskaper": [
+        "Stickande",
+        "Huggande"
+      ]
+    },
+    {
+      "namn": "Liten sköld",
+      "grepp": "1h",
+      "rackvidd": "2",
+      "skada": "T8",
+      "brytvarde": 15,
+      "egenskaper": [
+        "Krossande"
+      ]
+    }
+  ]
+}

@@ -486,6 +486,66 @@ and survive the flat↔open round trip.
 
 ---
 
+### Roll-under sheet (Drakar och Demoner)
+
+Under `d20-roll-under` the flat sheet carries these as well. Complete examples are in
+`tests/fixtures/dod/`.
+
+```json
+{
+  "stats": {"STY": 16, "FYS": 16, "SMI": 10, "INT": 12, "PSY": 14, "KAR": 13},
+  "skills": {"Smyga": 5},
+  "secondary_skills": {"Elementalism": {"fv": 14, "attribute": "INT"}},
+  "conditions": ["Rädd"],
+  "hp": {"current": 16, "max": 16},
+  "vp": {"current": 14, "max": 14},
+  "dodsslag": {"lyckade": 0, "misslyckade": 0},
+  "rustning": {"namn": "Plåtrustning", "skyddsvarde": 6, "nackdel_pa": ["Smyga"]},
+  "hjalm": null,
+  "vapen": [{"namn": "Kortsvärd", "grepp": "1h", "rackvidd": "2", "skada": "T10", "brytvarde": 12, "egenskaper": ["Stickande"]}],
+  "skadebonus": {"STY": "T4", "SMI": null},
+  "forflyttning": 8,
+  "barformaga": 8,
+  "gold": 0, "silver": 10, "koppar": 0,
+  "features": ["Simfötter"],
+  "equipment": ["Fackla"],
+  "minnessak": "string",
+  "smasaker": ["Elddon"],
+  "alder": "string", "svaghet": "string", "utseende": "string",
+  "forbattringskryss": {"Smyga": true, "Simma": false},
+  "vila": {"snabb": false, "kort": false}
+}
+```
+
+`validate_character`, given a roll-under kit, checks that the six `stats` and every skill
+value are integers, that each secondary skill has `fv` and `attribute`, and that worn
+`rustning` / `hjalm` have `skyddsvarde` and a `nackdel_pa` list. `race` and `class` hold
+släkte and yrke. `vila` and `barformaga` are stored but nothing computes from them.
+
+## last-roll.json
+
+The PC's latest `d20-roll-under` roll, written by `lib/roll_under.py` and read when it is
+pushed: the check result plus `character`, `label`, `skill`, `boons`, `banes`, `pushable`,
+`pushed`, and for opposed rolls `opponent`, `defending`, `open_contest`, `winner`,
+`lost_contest`.
+
+## monsters.json, abilities.json, combat_state.json (roll-under)
+
+- `monsters.json`: list of `{namn, handlingskraft, storlek, forflyttning, skydd, kp,
+  formagor, attacker: [{t6, namn, text}], sida, kalla}`. `forflyttning` is a string.
+- `abilities.json`: list of `{namn, typ: "släkte"|"hjälte", krav, vp, beskrivning, sida, kalla}`.
+  `vp` is a number, `"Varierar"`, or null.
+- `combat_state.json` under roll-under adds `turns: [{card, names}]`; a monster combatant
+  carries a copy of its entry plus `last_attack`. A `side: "pc"` combatant has no KP here.
+
+The sheet may also hold `vikter: {item: weight}` for heavy items in `equipment`.
+
+`ruleset.json` → `creation` (roll-under) holds `attribute_roll`, `kin`, `ages`,
+`profession_skills_required`, `base_chance`, `movement_by_smi`, `damage_bonus` and
+`secondary_skill_attribute`. A half-built character is kept in the campaign's
+`chargen.json`; the finished sheet also has `riddjur`, and `larare` lists skills a teacher
+has raised since experience last did.
+
 ## Save Files (saves/*.json)
 
 A named point-in-time copy of **live campaign state**, not of derived indexes.
@@ -561,8 +621,11 @@ how a world plays without baking in D&D 5e.
   "name": "Dungeon Crawler Carl",
   "kit": "custom | dnd5e   (absent = custom; dnd5e unlocks the D&D mechanics skills + dnd5eapi)",
   "stat_schema": { "attributes": ["str","con","dex","int"], "vitals": ["hp"] },
-  "progression": { "model": "milestone | xp-levels | resource-axis", "...": "model config (thresholds/tiers/resource)" },
-  "resolution": { "model": "d20-vs-dc" },
+  "progression": { "model": "milestone | xp-levels | resource-axis | skill-marks", "...": "model config (thresholds/tiers/resource)" },
+  "resolution": { "model": "d20-vs-dc | 2d6-plus-mod | dice-pool | d20-roll-under" },
+  "push_rolls": false,
+  "skills": [ {"name": "Pilbåge", "attribute": "SMI", "ranged": true} ],
+  "ability_effects": [ {"ability": "Simfötter", "skill": "Simma", "effect": "fördel | nackdel"} ],
   "lethality": { "model": "death-saves | gritty | none", "massive_damage_at": 20 },
   "systems": [ {"primitive": "named_track|price_roll|reaction_roll|guarded_payoff", "name": "Menace", "config": {}} ],
   "active_agents": ["monster-manual", "loot-dropper"],
@@ -577,6 +640,9 @@ how a world plays without baking in D&D 5e.
   (`WorldKit.systems()`); each rides scene context as an executable ROLL-these
   block. Written by `book_bible.write_systems` (`gm-extract.sh write-systems`).
 
+- `push_rolls`, `ability_effects`, and `attribute` / `ranged` on a skill are read only
+  under `d20-roll-under`. `push_rolls` is on only for the literal `true`. `skills` may also
+  be a plain list of names, or `{name: attribute}`.
 - `stat_schema.attributes` is open and kit-defined (no fixed six abilities).
 - `progression.model` selects one of the core's three models; its config
   (`thresholds` for xp-levels, `resource`+`tiers` for resource-axis) is supplied here.

@@ -14,6 +14,7 @@ sys.path.insert(0, str(Path(__file__).parent))
 
 from entity_manager import EntityManager
 import visual_appearance as va_mod
+from world_kit import WorldKit
 
 
 # Default character sheet for new party members
@@ -70,6 +71,7 @@ class NPCManager(EntityManager):
 
     def __init__(self, world_state_dir: str = None):
         super().__init__(world_state_dir)
+        self._kit_base = world_state_dir
         self.npcs_file = "npcs.json"
 
     def create_npc(self, name: str, description: str, attitude: str) -> bool:
@@ -238,9 +240,12 @@ class NPCManager(EntityManager):
             # Core stats
             hp = sheet.get('hp', {'current': 10, 'max': 10})
             lines.append(f"HP: {hp['current']}/{hp['max']} | AC: {sheet.get('ac', 10)}")
-            lines.append(f"Level {sheet.get('level', 1)} {sheet.get('race', 'Unknown')} {sheet.get('class', 'Commoner')}")
+            levels = self._uses_levels()
+            lvl_part = f"Level {sheet.get('level', 1)} " if levels else ""
+            lines.append(f"{lvl_part}{sheet.get('race', 'Unknown')} {sheet.get('class', 'Commoner')}")
             lines.append(f"Attack: +{sheet.get('attack_bonus', 2)} | Damage: {sheet.get('damage', '1d6')}")
-            lines.append(f"XP: {sheet.get('xp', 0)}")
+            if levels:
+                lines.append(f"XP: {sheet.get('xp', 0)}")
 
             # Ability scores
             stats = sheet.get('stats', {})
@@ -474,6 +479,9 @@ class NPCManager(EntityManager):
 
         return npcs, name
 
+    def _uses_levels(self) -> bool:
+        return WorldKit(self._kit_base).uses_levels()
+
     def promote_to_party_member(self, name: str) -> bool:
         """
         Promote an NPC to party member status with a character sheet.
@@ -573,9 +581,23 @@ class NPCManager(EntityManager):
         hp['current'] = max(0, min(hp['max'], hp['current'] + amount))
         npcs[name]['character_sheet']['hp'] = hp
 
+        # Roll-under kits, as for the PC: damage at 0 KP is a failed death roll,
+        # and healing above 0 clears the count.
+        failed = None
+        if old_hp == 0 and WorldKit(self._kit_base).resolution_model() == 'd20-roll-under':
+            tally = {'lyckade': 0, 'misslyckade': 0, **(sheet.get('dodsslag') or {})}
+            if amount < 0:
+                tally['misslyckade'] = failed = min(3, tally['misslyckade'] + 1)
+            elif hp['current'] > 0:
+                tally = {'lyckade': 0, 'misslyckade': 0}
+            npcs[name]['character_sheet']['dodsslag'] = tally
+
         if self._save_entities(self.npcs_file, npcs):
             action = "healed" if amount > 0 else "damaged"
             print(f"[SUCCESS] {name} {action}: {old_hp} → {hp['current']}/{hp['max']} HP")
+            if failed is not None:
+                print(f"DEATH_ROLL_FAILED {name}: {failed}/3"
+                      + (' - dies: gm-roll.sh dead --member' if failed >= 3 else ''))
             if hp['current'] == 0:
                 print(f"[WARNING] {name} is at 0 HP!")
             return True
@@ -585,6 +607,9 @@ class NPCManager(EntityManager):
         """
         Update an NPC's XP (party members only).
         """
+        if not self._uses_levels():
+            print("[ERROR] This kit has no XP or level progression")
+            return False
         npcs, name = self._load_party_member(name)
         if npcs is None:
             return False
@@ -773,7 +798,8 @@ class NPCManager(EntityManager):
             conditions = sheet.get('conditions', [])
 
             # Status line
-            status = f"{name} - Lvl {level} {char_class}"
+            lvl_part = f"Lvl {level} " if self._uses_levels() else ""
+            status = f"{name} - {lvl_part}{char_class}"
             hp_str = f"HP: {hp['current']}/{hp['max']}"
             ac_str = f"AC: {ac}"
 

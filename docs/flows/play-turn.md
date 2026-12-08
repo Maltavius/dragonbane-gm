@@ -28,7 +28,10 @@ the harness adds over "a model pretending to be a GM" lives in the first and fou
    Skill; the Skill is loaded on demand rather than living in the always-on core. See
    [lean core and skill routing](../conventions/lean-core-and-skill-routing.md).
 3. **EXECUTE** — resolve through the active World Kit, never a hardcoded rule set.
-   Dice only ever come from `lib/dice.py`, one roll per command, never inlined.
+   Dice only ever come from `lib/dice.py`, one roll per command, never inlined. A
+   `d20-roll-under` campaign reaches it through `gm-roll.sh`, which also applies conditions
+   and armour and handles pushing a failed roll; see
+   [game core and World Kit](../modules/game-core-and-world-kit.md).
 4. **PERSIST** — write every state change *before* narrating. See
    [persist before narrate](../conventions/persist-before-narrate.md).
 5. **NARRATE** — prose length matched to the beat, and the action menu on or off per the
@@ -65,7 +68,8 @@ the log shows whether the persist call was made at all.
 Note the matcher is a literal `case` over command substrings
 (`.claude/hooks/post-tool-state-log.sh:18`) covering `gm-player.sh`, `gm-npc.sh`,
 `gm-session.sh move`, `gm-consequence.sh add`, and `gm-condition.sh`. A new state-writing
-tool is invisible to the audit until it is added there.
+tool is invisible to the audit until it is added there — `gm-roll.sh`, which writes
+conditions, death rolls and improvement marks, is not in the list today.
 
 ## Startup is a decision tree, not a greeting
 

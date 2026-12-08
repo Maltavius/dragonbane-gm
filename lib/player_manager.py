@@ -175,6 +175,9 @@ class PlayerManager(EntityManager):
             return []
         return [char.get('name', 'character').lower().replace(' ', '-')]
 
+    def _level_label(self, char: Dict) -> str:
+        return f" Level {char.get('level', 1)}" if self.world_kit().uses_levels() else ""
+
     def show_player(self, name: str) -> Optional[str]:
         """Get formatted player summary"""
         char = self._load_character(name)
@@ -184,7 +187,7 @@ class PlayerManager(EntityManager):
 
         hp = char.get('hp', {})
         gold = char.get('gold', 0)
-        summary = f"{char.get('name', name)} - {char.get('race', '?')} {char.get('class', '?')} Level {char.get('level', 1)} (HP: {hp.get('current', 0)}/{hp.get('max', 0)}, Gold: {gold})"
+        summary = f"{char.get('name', name)} - {char.get('race', '?')} {char.get('class', '?')}{self._level_label(char)} (HP: {hp.get('current', 0)}/{hp.get('max', 0)}, Gold: {gold})"
         summary += self._vitals_summary(char)
         status = char.get('status')
         if status in ('dying', 'dead'):
@@ -202,7 +205,7 @@ class PlayerManager(EntityManager):
         hp = char.get('hp', {})
         gold = char.get('gold', 0)
         return [
-            f"{char.get('name', 'Unknown')} - {char.get('race', '?')} {char.get('class', '?')} Level {char.get('level', 1)} (HP: {hp.get('current', 0)}/{hp.get('max', 0)}, Gold: {gold})"
+            f"{char.get('name', 'Unknown')} - {char.get('race', '?')} {char.get('class', '?')}{self._level_label(char)} (HP: {hp.get('current', 0)}/{hp.get('max', 0)}, Gold: {gold})"
             + self._vitals_summary(char)
         ]
 
@@ -244,6 +247,10 @@ class PlayerManager(EntityManager):
         if not char:
             print(f"[ERROR] Character '{name}' not found")
             return {'success': False}
+
+        if not self.world_kit().uses_levels():
+            print("[ERROR] This kit has no XP or level progression")
+            return {'success': False, 'error': 'no progression'}
 
         current_xp = self._xp_view(char)['current'] + amount
         current_level = char.get('level', 1)
@@ -377,6 +384,9 @@ class PlayerManager(EntityManager):
 
     def get_xp_status(self, name: str) -> Optional[Dict[str, Any]]:
         """Get XP and level status for character"""
+        if not self.world_kit().uses_levels():
+            print("[ERROR] This kit has no XP or level progression")
+            return {'success': False, 'error': 'no progression'}
         char = self._load_character(name)
         if not char:
             print(f"[ERROR] Character '{name}' not found")
@@ -456,11 +466,27 @@ class PlayerManager(EntityManager):
             elif new_hp > 0 and char.get('status') == 'dying':
                 char['status'] = 'alive'
 
+        # Drakar och Demoner: damage at 0 KP is a failed death roll, and getting
+        # back above 0 by any means clears the count.
+        failed_death_rolls = None
+        if self.world_kit().resolution_model() == 'd20-roll-under':
+            if current_hp == 0 and amount < 0:
+                tally = {'lyckade': 0, 'misslyckade': 0, **(char.get('dodsslag') or {})}
+                tally['misslyckade'] = failed_death_rolls = min(3, tally['misslyckade'] + 1)
+                char['dodsslag'] = tally
+            elif current_hp == 0 and new_hp > 0:
+                char['dodsslag'] = {'lyckade': 0, 'misslyckade': 0}
+
         # Save character
         if not self._save_character(name, char):
             return {'success': False}
 
         char_name = char.get('name', name)
+
+        if failed_death_rolls is not None:
+            print(f"DEATH_ROLL_FAILED {char_name}: {failed_death_rolls}/3"
+                  + (" - the character dies; run the Death Protocol"
+                     if failed_death_rolls >= 3 else ""))
 
         # Determine status
         if amount < 0:
@@ -772,8 +798,8 @@ class PlayerManager(EntityManager):
         if archived_path is not None:
             print(f"Archived the fallen hero to: {archived_path}")
         hp = new_char.get('hp', {})
-        print(f"HP: {hp.get('current', 0)}/{hp.get('max', 0)} | "
-              f"Level {new_char.get('level', 1)} {new_char.get('race', '?')} "
+        print(f"HP: {hp.get('current', 0)}/{hp.get('max', 0)} |{self._level_label(new_char)} "
+              f"{new_char.get('race', '?')} "
               f"{new_char.get('class', '?')}")
 
         return {

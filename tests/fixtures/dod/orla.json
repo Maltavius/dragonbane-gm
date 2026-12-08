@@ -1,0 +1,119 @@
+{
+  "level": 1,
+  "conditions": [],
+  "skills": {
+    "Bestiologi": 6,
+    "Bluffa": 5,
+    "Fingerfärdighet": 7,
+    "Finna dolda ting": 6,
+    "Främmande språk": 6,
+    "Hantverk": 6,
+    "Hoppa & klättra": 14,
+    "Jakt & fiske": 14,
+    "Köpslå": 5,
+    "Läkekonst": 6,
+    "Myter & legender": 6,
+    "Rida": 7,
+    "Simma": 14,
+    "Sjökunnighet": 6,
+    "Smyga": 14,
+    "Undvika": 14,
+    "Uppträda": 5,
+    "Upptäcka fara": 12,
+    "Vildmarksvana": 12,
+    "Övertala": 5,
+    "Armborst": 7,
+    "Hammare": 6,
+    "Kniv": 14,
+    "Pilbåge": 14,
+    "Slagsmål": 6,
+    "Slunga": 7,
+    "Spjut": 6,
+    "Stav": 7,
+    "Svärd": 12,
+    "Yxa": 6
+  },
+  "secondary_skills": {},
+  "gold": 0,
+  "silver": 4,
+  "koppar": 0,
+  "smasaker": [
+    "Elddon"
+  ],
+  "rustning": {
+    "namn": "Läder",
+    "skyddsvarde": 1,
+    "nackdel_pa": []
+  },
+  "hjalm": null,
+  "dodsslag": {
+    "lyckade": 0,
+    "misslyckade": 0
+  },
+  "forbattringskryss": [],
+  "vila": {
+    "snabb": false,
+    "kort": false
+  },
+  "name": "Orla Månsilver",
+  "race": "Alv",
+  "alder": "Medelålders",
+  "class": "Jägare",
+  "svaghet": "Intolerant. Nattfolk som orcher och svartalfer är onda och måste bekämpas.",
+  "utseende": "Smidig och självsäker gång. Klar blick som misstänksamt skärskådar alla de du samtalar med. Ivrig och kvick i tanke och handling.",
+  "stats": {
+    "STY": 13,
+    "FYS": 15,
+    "SMI": 17,
+    "INT": 13,
+    "PSY": 10,
+    "KAR": 9
+  },
+  "skadebonus": {
+    "STY": "T4",
+    "SMI": "T6"
+  },
+  "forflyttning": 14,
+  "barformaga": 7,
+  "features": [
+    "Inre frid",
+    "Tvillingpil"
+  ],
+  "equipment": [
+    "Koger (pilar med järnspets)",
+    "Fackla",
+    "Rep"
+  ],
+  "minnessak": "Huggtand från trollet som dräpte din syster.",
+  "hp": {
+    "current": 15,
+    "max": 15
+  },
+  "vp": {
+    "current": 10,
+    "max": 10
+  },
+  "vapen": [
+    {
+      "namn": "Långbåge",
+      "grepp": "2h",
+      "rackvidd": "100",
+      "skada": "T12",
+      "brytvarde": 6,
+      "egenskaper": [
+        "Stickande"
+      ]
+    },
+    {
+      "namn": "Kniv",
+      "grepp": "1h",
+      "rackvidd": "13",
+      "skada": "T8",
+      "brytvarde": 6,
+      "egenskaper": [
+        "Smidig",
+        "Stickande"
+      ]
+    }
+  ]
+}

@@ -610,6 +610,24 @@ case "$1" in
         $PYTHON_CMD "$LIB_DIR/book_bible.py" "$verb" "$CAMPAIGN_DIR" "$@"
         ;;
 
+    write-abilities|write-monsters)
+        # Drakar och Demoner: read abilities / monsters straight from PDFs into
+        # the ACTIVE campaign. Earlier files win on duplicate names.
+        verb="$1"; shift
+        if [ "$#" -lt 1 ]; then
+            echo "Usage: gm-extract.sh $verb <book.pdf> [more.pdf ...]" >&2
+            exit 1
+        fi
+        pdfs=()
+        for pdf in "$@"; do
+            case "$pdf" in
+                /*|--*) pdfs+=("$pdf") ;;
+                *) pdfs+=("$CALLER_PWD/$pdf") ;;
+            esac
+        done
+        $PYTHON_CMD "$LIB_DIR/dod_books.py" "${verb#write-}" "${pdfs[@]}"
+        ;;
+
     stat-npcs)
         # Assign difficulty-proxy stats to combat NPCs; flag non-combatants statless.
         campaign_name=$(require_campaign "$2" "$1") || exit 1

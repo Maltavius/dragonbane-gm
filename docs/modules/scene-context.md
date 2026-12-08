@@ -42,7 +42,9 @@ Eight of those blocks carry design decisions that are not obvious from reading t
 
 - **KIT is ambient so skills do not re-derive it.** It sits right under the campaign
   header and names kit identity, resolution, progression, vitals, and skills, loaded
-  via `WorldKit(world_state_dir)`. A missing `kit` field reads as `custom` — DCC's
+  via `WorldKit(world_state_dir)`. Under `d20-roll-under` it also prints
+  `push_rolls: ON|OFF`, which tells the GM whether to offer pushing a failed roll, and the
+  CHARACTER block adds `Packning: used/capacity` with an overload warning. A missing `kit` field reads as `custom` — DCC's
   fixture is that case. If `WorldKit` cannot load (no active campaign, a throw), the
   block is skipped rather than crashing the brief. `gm-combat` / `gm-levelup` /
   `gm-spellcasting` defer to this block instead of calling `world_kit.py info`.

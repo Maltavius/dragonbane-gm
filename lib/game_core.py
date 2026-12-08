@@ -28,6 +28,14 @@ _ADV_NOTATION = {'advantage': '2d20kh1', 'disadvantage': '2d20kl1', None: '1d20'
 _2D6_NOTATION = {'advantage': '3d6kh2', 'disadvantage': '3d6kl2', None: '2d6'}
 
 DEFAULT_RESOLUTION_MODEL = 'd20-vs-dc'
+ROLL_UNDER_MODEL = 'd20-roll-under'
+
+# Drakar och Demoner: each condition gives a bane on rolls against one attribute
+# and the skills based on it.
+ROLL_UNDER_CONDITIONS = {
+    'Utmattad': 'STY', 'Krasslig': 'FYS', 'Omtöcknad': 'SMI',
+    'Arg': 'INT', 'Rädd': 'PSY', 'Uppgiven': 'KAR',
+}
 
 
 def _warn(message: str) -> None:
@@ -46,8 +54,10 @@ def _split_model(model: Any) -> tuple:
 
 # ---------------------------------------------------------------- resolution
 
-def resolve_check(modifier: int = 0, dc: int = 10, advantage: Optional[str] = None,
-                  model: Any = None) -> Dict[str, Any]:
+def resolve_check(modifier: int = 0, dc: int = 10, advantage: Any = None,
+                  model: Any = None, attribute: Optional[str] = None,
+                  conditions: Optional[List[str]] = None,
+                  faces: Optional[List[int]] = None) -> Dict[str, Any]:
     """Resolve a check under the active World Kit's RESOLUTION MODEL.
 
     modifier/dc/advantage are model-agnostic; `model` is the kit's declared model
@@ -60,12 +70,22 @@ def resolve_check(modifier: int = 0, dc: int = 10, advantage: Optional[str] = No
       dice-pool      N d6 (N = modifier, min 1) counting `target`+ (default 5) as
                      successes; DC is the successes REQUIRED. crit 'hit' when
                      every die succeeds, 'miss' on zero successes.
+      d20-roll-under 1d20, success on <= the skill value (passed as `modifier`;
+                     `dc` is ignored). 1 always succeeds ('hit'), 20 always fails
+                     ('miss'). `advantage` may also be a list: boons and banes
+                     cancel one for one, each one left over adds a d20. A matching
+                     condition (see `attribute`/`conditions`) adds one bane.
 
     Every model returns the same keys: die, modifier, total, dc, success, margin,
     critical. For the pool, `die` is the success count and `modifier` the pool size.
     An unrecognized model warns on stderr (per call) and falls back to d20.
     """
     name, params = _split_model(model)
+    if name == ROLL_UNDER_MODEL:
+        net = _net_advantage(advantage)
+        if condition_for(attribute, conditions):
+            net -= 1
+        return _resolve_roll_under(modifier, net, attribute, faces)
     if name == '2d6-plus-mod':
         return _resolve_2d6(modifier, dc, advantage)
     if name == 'dice-pool':
@@ -113,25 +133,160 @@ def _resolve_pool(modifier: int, dc: int, advantage: Optional[str], target: int)
     return _result(successes, pool, successes, dc, critical)
 
 
+def _net_advantage(advantage: Any) -> int:
+    """Boons minus banes from a single string, a list of them, or None."""
+    items = [advantage] if isinstance(advantage, str) else list(advantage or [])
+    return items.count('advantage') - items.count('disadvantage')
+
+
+def canonical_condition(condition: str) -> Optional[str]:
+    """The roll-under condition's proper spelling, or None if it is not one."""
+    wanted = (condition or '').strip().casefold()
+    return next((c for c in ROLL_UNDER_CONDITIONS if c.casefold() == wanted), None)
+
+
+def _held_conditions(conditions: Optional[List[str]]) -> set:
+    return {canonical_condition(c) for c in (conditions or [])} - {None}
+
+
+def condition_for(attribute: Optional[str], conditions: Optional[List[str]]) -> Optional[str]:
+    """The held condition that gives a bane on rolls against `attribute`, if any."""
+    wanted = (attribute or '').upper()
+    return next((c for c in _held_conditions(conditions)
+                 if ROLL_UNDER_CONDITIONS[c] == wanted), None)
+
+
+def _resolve_roll_under(skill: int, net: int, attribute: Optional[str],
+                        faces: Optional[List[int]] = None) -> Dict[str, Any]:
+    """`net` > 0 keeps the lowest of 1+net d20, < 0 the highest of 1-net.
+
+    `faces` are dice the player rolled: either all of them, or only the one that
+    counts. Without them the dice are rolled here.
+    """
+    if faces:
+        if len(faces) not in (1, abs(net) + 1) or any(f not in range(1, 21) for f in faces):
+            raise ValueError(f"give {abs(net) + 1} d20 results (or only the one that "
+                             f"counts), each 1-20")
+        rolls = list(faces)
+        die = min(rolls) if net > 0 else max(rolls)
+    else:
+        notation = f"{abs(net) + 1}d20{'kl' if net > 0 else 'kh'}1" if net else '1d20'
+        r = _roller.roll(notation)
+        rolls = r['rolls']
+        die = r.get('kept', rolls)[0]
+    return {
+        'die': die,
+        'modifier': skill,
+        'total': die,
+        'dc': skill,
+        'success': die == 1 or (die != 20 and die <= skill),
+        'margin': skill - die,
+        'critical': 'hit' if die == 1 else 'miss' if die == 20 else None,
+        'rolls': rolls,
+        'advantage': net,
+        'attribute': attribute.upper() if attribute else None,
+    }
+
+
+def carry_load(sheet: Dict[str, Any]) -> Dict[str, Any]:
+    """Encumbrance on a Drakar och Demoner sheet: {used, capacity, overloaded}.
+
+    Capacity is half STY rounded up, +2 with a backpack (which weighs nothing).
+    Each `equipment` line is one item unless `vikter` says otherwise; "N ransoner"
+    counts one item per four; every full hundred coins counts one. Weapons at
+    hand, armour, helmet and trinkets are not in `equipment` and do not count.
+    """
+    capacity = (int((sheet.get('stats') or {}).get('STY', 0)) + 1) // 2
+    weights = {str(k).casefold(): v for k, v in (sheet.get('vikter') or {}).items()}
+    used, backpack = 0, False
+    for item in sheet.get('equipment') or []:
+        name = str(item).casefold()
+        if name == 'ryggsäck' and not backpack:
+            backpack = True
+            continue
+        words = name.split()
+        if len(words) > 1 and words[0].isdigit() and words[1].startswith('ranson'):
+            used += (int(words[0]) + 3) // 4
+        else:
+            used += weights.get(name, 1)
+    used += sum(int(sheet.get(k) or 0) for k in ('gold', 'silver', 'koppar')) // 100
+    capacity += 2 if backpack else 0
+    return {'used': used, 'capacity': capacity, 'overloaded': used > capacity}
+
+
+def push_check(previous: Dict[str, Any], condition: str,
+               conditions: Optional[List[str]] = None,
+               faces: Optional[List[int]] = None) -> Dict[str, Any]:
+    """Push a failed roll-under check: reroll every die and take a condition.
+
+    `previous` is the result being pushed, `conditions` what the character has
+    BEFORE pushing. A die under the skill that still lost an opposed roll counts
+    as a failure (`lost_contest`). The reroll keeps the original boons and banes; the new
+    condition does not affect it. Raises ValueError (before any die is rolled)
+    when the push is not allowed. Pure: the caller must persist the returned
+    `condition`, whether or not the reroll succeeded.
+    """
+    if previous.get('pushed'):
+        raise ValueError("this roll has already been pushed")
+    if not previous.get('pushable', True):
+        raise ValueError("this roll cannot be pushed")
+    if previous['success'] and not previous.get('lost_contest'):
+        raise ValueError("only a failed roll can be pushed")
+    if previous['die'] == 20:
+        raise ValueError("a demon roll (20) cannot be pushed")
+    held = _held_conditions(conditions)
+    if len(held) == len(ROLL_UNDER_CONDITIONS):
+        raise ValueError("the character already has all six conditions")
+    chosen = canonical_condition(condition)
+    if chosen is None:
+        raise ValueError(f"unknown condition '{condition}' - choose one of: "
+                         f"{', '.join(ROLL_UNDER_CONDITIONS)}")
+    if chosen in held:
+        raise ValueError(f"the character already has the condition {chosen}")
+    result = _resolve_roll_under(previous['modifier'], previous['advantage'],
+                                 previous['attribute'], faces)
+    result.update(pushed=True, condition=chosen)
+    return result
+
+
 def opposed_check(modifier_a: int = 0, modifier_b: int = 0,
-                  advantage_a: Optional[str] = None, advantage_b: Optional[str] = None,
-                  model: Any = None) -> Dict[str, Any]:
+                  advantage_a: Any = None, advantage_b: Any = None,
+                  model: Any = None, open_contest: bool = False) -> Dict[str, Any]:
     """Resolve an opposed contest between A and B under the kit's resolution model.
 
     Both sides roll the SAME model and are compared on that model's own axis: totals
     for d20 and 2d6, success COUNTS for a pool (where `total` is the count). There is
     no DC in a contest — the sides are ranked against each other — so each side is
     resolved at DC 0 and only its axis value is read. Ties go to neither.
+
+    d20-roll-under differs: A is the active party and loses on a failed roll; if
+    both succeed, A wins on a lower OR EQUAL die. With `open_contest` there is no
+    active party, and 'tie' (both fail, or equal successes) means roll again.
+    `open_contest` has no effect on the other models.
     """
     a = resolve_check(modifier_a, 0, advantage_a, model=model)
     b = resolve_check(modifier_b, 0, advantage_b, model=model)
-    if a['total'] > b['total']:
+    if _split_model(model)[0] == ROLL_UNDER_MODEL:
+        winner = contest_winner(a, b, open_contest)
+    elif a['total'] > b['total']:
         winner = 'a'
     elif b['total'] > a['total']:
         winner = 'b'
     else:
         winner = 'tie'
     return {'a': a['total'], 'b': b['total'], 'winner': winner, 'margin': abs(a['total'] - b['total'])}
+
+
+def contest_winner(a: Dict[str, Any], b: Dict[str, Any], open_contest: bool) -> str:
+    """Rank two roll-under results; `a` is the active party unless open_contest."""
+    if not open_contest:
+        a_wins = a['success'] and (not b['success'] or a['die'] <= b['die'])
+        return 'a' if a_wins else 'b'
+    if a['success'] != b['success']:
+        return 'a' if a['success'] else 'b'
+    if not a['success'] or a['die'] == b['die']:
+        return 'tie'
+    return 'a' if a['die'] < b['die'] else 'b'
 
 
 # ---------------------------------------------------------------- harm / conditions
@@ -213,6 +368,39 @@ class MilestoneProgression(Progression):
 
     def level(self, state):
         return int((state or {}).get('milestone', 0))
+
+
+def marked_skills(sheet: Dict[str, Any]) -> List[str]:
+    """Skills carrying an improvement mark. `forbattringskryss` is one boolean per
+    skill; the older list of names is still read."""
+    marks = (sheet or {}).get('forbattringskryss') or {}
+    if isinstance(marks, list):
+        return list(marks)
+    return [name for name, marked in marks.items() if marked]
+
+
+def mark_boxes(sheet: Dict[str, Any], marked: List[str]) -> Dict[str, bool]:
+    """A box for every skill on the sheet, ticked for those in `marked`."""
+    names = list((sheet or {}).get('skills') or {})
+    names += list((sheet or {}).get('secondary_skills') or {})
+    wanted = {m.casefold() for m in marked}
+    boxes = {n: n.casefold() in wanted for n in names}
+    known = {n.casefold() for n in names}
+    boxes.update({m: True for m in marked if m.casefold() not in known})
+    return boxes
+
+
+class SkillMarksProgression(Progression):
+    """No levels, XP or milestones: marked skills improve at the end of a session
+    (Drakar och Demoner). The rolls live in roll_under, which owns the sheet."""
+
+    name = 'skill-marks'
+
+    def advance(self, state, **kw):
+        return dict(state or {})
+
+    def level(self, state):
+        return 1
 
 
 class XpLevelProgression(Progression):
@@ -448,6 +636,8 @@ def make_progression(model: str, **config) -> Progression:
     """
     if model in ('xp-levels', 'level'):
         return XpLevelProgression(thresholds=config.get('thresholds'))
+    if model == 'skill-marks':
+        return SkillMarksProgression()
     if model == 'resource-axis':
         return ResourceAxisProgression(resource=config.get('resource', 'resource'),
                                        tiers=config.get('tiers'))

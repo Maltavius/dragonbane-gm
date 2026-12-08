@@ -12,6 +12,7 @@ from typing import Dict, Any, List, Tuple, Optional
 sys.path.insert(0, str(Path(__file__).parent))
 
 from character_schema import to_flat
+from game_core import ROLL_UNDER_CONDITIONS
 
 # Valid attitudes for NPCs
 VALID_ATTITUDES = {'ally', 'neutral', 'enemy', 'friendly', 'hostile', 'suspicious', 'helpful'}
@@ -266,6 +267,29 @@ def validate_campaign_overview(data: Dict[str, Any]) -> Tuple[bool, List[str]]:
     return len(errors) == 0, errors
 
 
+def _roll_under_sheet_errors(data: Dict[str, Any]) -> List[str]:
+    """Type checks for the values the dice read off a Drakar och Demoner sheet."""
+    attributes = set(ROLL_UNDER_CONDITIONS.values())
+    errors = []
+    stats = data.get('stats') or {}
+    for name in sorted(attributes):
+        if type(stats.get(name)) is not int:
+            errors.append(f"Character: stats.{name} must be a number")
+    for name, value in (data.get('skills') or {}).items():
+        if type(value) is not int:
+            errors.append(f"Character: skills.{name} must be a number")
+    for name, entry in (data.get('secondary_skills') or {}).items():
+        if (not isinstance(entry, dict) or type(entry.get('fv')) is not int
+                or entry.get('attribute') not in attributes):
+            errors.append(f"Character: secondary_skills.{name} needs a numeric fv and an attribute")
+    for piece in ('rustning', 'hjalm'):
+        worn = data.get(piece)
+        if worn and not (isinstance(worn, dict) and type(worn.get('skyddsvarde')) is int
+                         and isinstance(worn.get('nackdel_pa'), list)):
+            errors.append(f"Character: {piece} needs skyddsvarde and a nackdel_pa list")
+    return errors
+
+
 def validate_character(data: Dict[str, Any], kit=None) -> Tuple[bool, List[str]]:
     """Validate player character data against schema. THE character validator —
     accepts either shape (open is normalized via to_flat first).
@@ -287,6 +311,9 @@ def validate_character(data: Dict[str, Any], kit=None) -> Tuple[bool, List[str]]
             extra = set((data.get('stats', {}) or {}).keys()) - allowed
             if extra:
                 errors.append(f"Character: attributes not in active kit schema: {sorted(extra)}")
+
+    if getattr(kit, 'resolution_model', lambda: None)() == 'd20-roll-under':
+        errors.extend(_roll_under_sheet_errors(data))
 
     # Required fields — only what every kit shares. race/class are 5e-flavored
     # and legitimately absent on e.g. a nameless traveler or a Dune character.
