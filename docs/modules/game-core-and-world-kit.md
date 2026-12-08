@@ -168,7 +168,13 @@ random table is used only with `--roll`. Attributes are rolled once, in sheet or
 swap. Numbers come from `ruleset.creation`. The book's tables (kin, professions, gear,
 names) are **not in the repo**: they are read from
 `world-kits/dragonbane/private/chargen.json`, which git ignores, so a fresh clone
-cannot create a character until the tables have been generated or copied over. Spells are free text.
+cannot create a character until the tables have been generated or copied over.
+
+A magician's choices are checked against the campaign's `spells.json` (first-level spells
+and tricks of the school or general magic); without that file they are free text. The sheet
+keeps them in `magic: {known, prepared, tricks}`, apart from `features`
+(`lib/dragonbane_magic.py`). `gm-chargen.sh migrate-magic` moves spells that older sheets
+list among the abilities.
 
 ## Ruleset syntax is normalized before the core sees it
 

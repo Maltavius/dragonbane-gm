@@ -201,7 +201,49 @@ def test_a_magician_gets_a_school_and_free_text_spells(tmp_path, faces):
     gen.detail('appearance', "Small")
     sheet = gen.finish()
     assert sheet["secondary_skills"] == {"Hexing": {"value": 14, "attribute": "INT"}}
-    assert sheet["features"] == ["Quillfolk knack", "Magic", "a", "b", "c", "d", "e", "f"]
+    assert sheet["features"] == ["Quillfolk knack", "Magic"]
+    assert sheet["magic"] == {"known": ["a", "b", "c"], "prepared": ["a", "b", "c"],
+                              "tricks": ["d", "e", "f"]}
+
+
+def _spellbook(gen):
+    """Invented spells: three of the school, a general one, one too high, tricks."""
+    def spell(name, school="Hexing", level=1, trick=False):
+        return {"name": name, "school": school, "level": level, "trick": trick}
+
+    spells = [spell("Mud eye"), spell("Soot veil"), spell("Wet socks", "Anything"),
+              spell("Great doom", level=3), spell("Elsewhere", "Humming"),
+              *[spell(n, level=0, trick=True) for n in ("Blink", "Squeak", "Sneeze")]]
+    gen.players.json_ops.save_json("spells.json", {"spells": spells})
+    gen.kit.ruleset.setdefault("layout", {}).setdefault("spells", {})["any_school"] = "Anything"
+
+
+def test_spells_are_checked_against_the_book(tmp_path, faces):
+    gen = _gen(tmp_path)
+    _ready(gen, faces, "Hexer", school="hexing")
+    _spellbook(gen)
+    tricks = ["blink", "squeak", "sneeze"]
+    for wrong in ("Great doom", "Elsewhere", "Blink", "No such"):
+        with pytest.raises(ValueError, match="not a first-level spell"):
+            gen.spells(["mud eye", "soot veil", wrong], tricks)
+    with pytest.raises(ValueError, match="chosen twice"):
+        gen.spells(["mud eye", "Mud eye", "soot veil"], tricks)
+    assert gen.spells(["mud eye", "soot veil", "wet socks"], tricks) == {
+        "spells": ["Mud eye", "Soot veil", "Wet socks"],
+        "tricks": ["Blink", "Squeak", "Sneeze"], "checked": True}
+
+
+def test_old_sheets_get_a_magic_block(tmp_path):
+    gen = _gen(tmp_path)
+    _spellbook(gen)
+    old = {"name": "Tym", "stats": {"INT": 10},
+           "features": ["Quillfolk knack", "Magic", "mud eye", "Blink", "Home made"]}
+    gen.players.json_ops.save_json("character.json", old)
+    assert list(gen.migrate_magic()["moved"]) == ["Tym"]
+    sheet = gen.players.json_ops.load_json("character.json")
+    assert sheet["features"] == ["Quillfolk knack", "Magic", "Home made"]
+    assert sheet["magic"] == {"known": ["Mud eye"], "prepared": ["Mud eye"], "tricks": ["Blink"]}
+    assert gen.migrate_magic() == {"moved": {}}
 
 
 def test_finish_names_the_missing_step_and_protects_an_existing_sheet(tmp_path):

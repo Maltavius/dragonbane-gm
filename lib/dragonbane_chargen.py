@@ -23,6 +23,7 @@ sys.path.insert(0, str(Path(__file__).parent))
 
 from cli_output import emit, emit_error, strip_json_flag, wants_json
 from dice import DiceRoller
+from dragonbane_magic import NEW_SPELLS, NEW_TRICKS, from_features, magic_block, new_magician
 from game_core import ROLL_UNDER_MODEL, carry_load, mark_boxes
 from player_manager import PlayerManager
 from terms import ATTRIBUTE_IDS as ATTRIBUTES
@@ -117,7 +118,7 @@ class CharGen:
         draft = self.draft()
         names = [p['name'] for p in self.data['professions']]
         name = _match(choice, names, 'profession') if choice else names[_die(len(names)) - 1]
-        for key in ('class', 'school', 'ability', 'skills', 'gear', 'spells'):
+        for key in ('class', 'school', 'ability', 'skills', 'gear', 'spells', 'tricks'):
             draft.pop(key, None)
         draft['class'] = name
         found = self._profession(draft)
@@ -250,16 +251,56 @@ class CharGen:
         return {'skills': {s: v for s, v in self.skill_values(draft, picked).items()
                                 if s in picked}}
 
+    def _book_spells(self) -> List[Dict[str, Any]]:
+        """The campaign's spells.json, or nothing when no book has been read in."""
+        return (self.players.json_ops.load_json('spells.json') or {}).get('spells') or []
+
+    def _prepared_limit(self, stats: Dict[str, int]) -> int:
+        return lookup(self.rules['base_chance'], stats['INT'])
+
     def spells(self, spells: List[str], tricks: List[str]):
-        """Free text: the spell lists are not checked."""
+        """Checked against spells.json; free text when the campaign has none."""
         draft = self.draft()
         if not draft.get('school'):
             raise ValueError("only a magician chooses spells")
-        if len(spells) != 3 or len(tricks) != 3:
-            raise ValueError("a new magician has 3 spells and 3 tricks")
-        draft['spells'] = spells + tricks
+        if len(spells) != NEW_SPELLS or len(tricks) != NEW_TRICKS:
+            raise ValueError(f"a new magician has {NEW_SPELLS} spells and {NEW_TRICKS} tricks")
+        book = self._book_spells()
+        if book:
+            general = ((self.kit.ruleset.get('layout') or {}).get('spells') or {}).get('any_school')
+            spells, tricks = new_magician(book, draft['school'], general, spells, tricks)
+        draft['spells'], draft['tricks'] = spells, tricks
         self._save(draft)
-        return {'spells': spells, 'tricks': tricks}
+        return {'spells': spells, 'tricks': tricks, 'checked': bool(book)}
+
+    def migrate_magic(self) -> Dict[str, Any]:
+        """Move spells written among the abilities into the magic block, for the
+        PC and the companions. Sheets that already have the block are left alone."""
+        book = self._book_spells()
+        if not book:
+            raise ValueError("no spells.json - read the books in with `gm-extract.sh write-spells`")
+        moved = {}
+
+        def move(sheet: Dict[str, Any], name: str) -> bool:
+            if sheet.get('magic') or self.terms.item('magic') not in (sheet.get('features') or []):
+                return False
+            features, magic = from_features(sheet['features'], book,
+                                            self._prepared_limit(sheet['stats']))
+            if not (magic['known'] or magic['tricks']):
+                return False
+            sheet['features'], sheet['magic'] = features, magic
+            moved[name] = magic
+            return True
+
+        char = self.players.json_ops.load_json('character.json')
+        if char and move(char, char['name']):
+            self.players.json_ops.save_json('character.json', char)
+        npcs = self.players.json_ops.load_json('npcs.json') or {}
+        sheets = [move(npc['character_sheet'], name) for name, npc in npcs.items()
+                  if npc.get('character_sheet')]
+        if any(sheets):
+            self.players.json_ops.save_json('npcs.json', npcs)
+        return {'moved': moved}
 
     def gear(self, number: int = None, choices: List[str] = (), roll: bool = False):
         """The profession's gear set for `number` (1-2, 3-4, 5-6), chosen or rolled
@@ -349,7 +390,7 @@ class CharGen:
                                  'attribute': attribute}
         movement = next(r['movement'] for r in self.rules['kin'] if r['name'] == draft['race'])
         features = list(self.data['kin'][draft['race']]['abilities'])
-        features += [self.terms.item('magic')] + draft['spells'] if school else [draft['ability']]
+        features += [self.terms.item('magic')] if school else [draft['ability']]
 
         # The book writes the same item with and without a capital: ignore case.
         aliases = {a.casefold(): t for a, t in self.data['aliases'].items()}
@@ -392,6 +433,9 @@ class CharGen:
             'appearance': draft['appearance'],
             'rest': {'round': False, 'stretch': False},
         }
+        if school:
+            sheet['magic'] = magic_block(draft['spells'], draft['tricks'],
+                                         self._prepared_limit(stats))
         sheet['improvement_marks'] = mark_boxes(sheet, [])
         sheet['carrying_capacity'] = carry_load(
             sheet, self.terms.item('backpack'), self.terms.item('ration'))['capacity']
@@ -430,6 +474,7 @@ def main():
             p.add_argument('--roll-only', action='store_true',
                            help='Roll for a companion or NPC; nothing is saved')
     sub.add_parser('status')
+    sub.add_parser('migrate-magic')
     sub.add_parser('finish').add_argument('--replace', action='store_true')
     args = parser.parse_args(strip_json_flag(sys.argv[1:]))
 
@@ -453,6 +498,7 @@ def main():
             'appearance': lambda: ({'appearance': gen.roll_appearance()} if args.roll_only else
                                    gen.detail('appearance', args.text, args.none, args.roll)),
             'status': lambda: gen.draft(),
+            'migrate-magic': lambda: gen.migrate_magic(),
             'finish': lambda: gen.finish(args.replace),
         }[args.step]()
     except ValueError as e:

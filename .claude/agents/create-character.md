@@ -22,7 +22,7 @@ Use ONLY this section, never the spines below. Every number comes from `bash too
 4. `age "<X>"|--roll`  5. `name "<any name>"|--roll`, optionally `--surname "<X>"|--roll-surname`
 6. `attributes` (4D6 drop lowest, in sheet order, once), then offer one `swap A B`
 7. `skills "A" "B" ...` (the tool says how many and how many must be from the profession)
-8. Magician: `spells --spell X --spell Y --spell Z --trick ...` (free text, not checked)
+8. Magician: `spells --spell X --spell Y --spell Z --trick ...` (checked against the campaign's `spells.json`; free text when it has none, and the result says `checked: false`)
 9. `gear 1-6|--roll [--choose "<weapon>"]`
 10. `weakness` and `memento` (optional: `--none`), `appearance` — each `"text"|--roll`. `appearance --roll` rolls three times and drops identical results.
 

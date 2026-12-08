@@ -11,6 +11,7 @@
 #     appearance --roll rolls three times; identical results count once
 #     appearance --roll-only   same roll for a companion/NPC, saves nothing
 #   status              finish [--replace]
+#   migrate-magic       old sheets: spells from the abilities into the magic block
 
 source "$(dirname "$0")/common.sh"
 
