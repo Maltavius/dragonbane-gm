@@ -142,3 +142,25 @@ def test_stored_stats_are_forgotten_once_the_piece_leaves_the_pack(world, outfit
     NPCManager(world).update_npc_equipment("Urd", "remove", "Stick")
     outfitter().equip("Stick")
     assert _urd(world)["character_sheet"]["weapons"][0]["damage"] == "D6"
+
+
+def test_holding_and_focus(world):
+    camp = Path(world) / "campaigns/dod"
+    sheet = {**SHEET, "weapons": [{"name": "Pan", "grip": "1h"}, {"name": "Lid", "grip": "1h"},
+                                  {"name": "Oar", "grip": "2h"}]}
+    (camp / "npcs.json").write_text(json.dumps(
+        {"Urd": {"is_party_member": True, "character_sheet": sheet}}))
+    (camp / "character.json").write_text(json.dumps({"name": "Tym"}))
+    (camp / "campaign-overview.json").write_text('{"current_character": "Tym"}')
+    urd = RollUnder(world, member="Urd")
+    assert urd.hold(["pan", "lid"])["holding"] == "Pan, Lid"
+    with pytest.raises(ValueError, match="two hands"):
+        urd.hold(["Oar", "Pan"])
+    with pytest.raises(ValueError, match="equip it first"):
+        urd.hold(["Sword"])
+    urd.hold([])
+    assert _urd(world)["character_sheet"]["holding"] == []
+    assert RollUnder(world).focus("urd")["status_line"] == "Urd"
+    assert RollUnder(world).focus()["status_line"] == "Tym"
+    with pytest.raises(ValueError, match="neither"):
+        RollUnder(world).focus("Nobody")

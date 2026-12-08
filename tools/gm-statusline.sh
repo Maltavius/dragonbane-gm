@@ -33,13 +33,19 @@ SEPV="${FAINT}│${RESET}"   # vertical segment separator for the vitals line
 # case for a status-line subprocess). Args let the rule react to danger state:
 #   divider [rule_color] [ornament_color]
 # Defaults are a calm faint rule with a teal ornament.
-divider() {
-    local rule="${1:-$FAINT}" orn="${2:-$TEAL}"
-    local cols mid half left right
-    cols=$(tput cols 2>/dev/null)
+hud_width() {
+    local cols="$COLUMNS"
+    case "$cols" in ''|*[!0-9]*) cols=$(tput cols 2>/dev/null) ;; esac
     case "$cols" in ''|*[!0-9]*) cols=80 ;; esac
     [ "$cols" -gt 120 ] && cols=120
     [ "$cols" -lt 24  ] && cols=24
+    printf '%s' "$cols"
+}
+
+divider() {
+    local rule="${1:-$FAINT}" orn="${2:-$TEAL}"
+    local cols mid half left right
+    cols=$(hud_width)
     mid="◆"                                  # single-width ornament (no wrap)
     half=$(( (cols - 1) / 2 ))
     printf -v left  '%*s' "$half" '';            left="${left// /─}"
@@ -88,14 +94,33 @@ if [ "$MODEL" = "d20-roll-under" ]; then
         printf '%s' "${v:-$2}"
     }
 
-    NAME=$(field "$CHAR" '.name');          RACE=$(field "$CHAR" '.race')
-    CLASS=$(field "$CHAR" '.class');        STATUS=$(field "$CHAR" '.status')
-    HP_CUR=$(field "$CHAR" '.hp.current');  HP_MAX=$(field "$CHAR" '.hp.max')
-    WP_CUR=$(field "$CHAR" '.wp.current');  WP_MAX=$(field "$CHAR" '.wp.max')
-    ARMOUR=$(field "$CHAR" '.armor.rating')
-    HELMET=$(field "$CHAR" '.helmet.rating')
-    GOLD_N=$(field "$CHAR" '.gold'); SILVER_N=$(field "$CHAR" '.silver'); COPPER_N=$(field "$CHAR" '.copper')
-    CONDS=$(jq -r '(.conditions // []) | join(", ")' "$CHAR" 2>/dev/null)
+    # The character in focus (gm-roll.sh focus) takes the main panel: the PC, or
+    # a party member's own sheet. Everyone else is listed to the right.
+    NPCS="$CAMP/npcs.json"
+    FOCUS=$(jq -r '.preferences.status_focus // empty' "$OVER" 2>/dev/null)
+    SHOWN=""
+    if [ -n "$FOCUS" ]; then
+        SHOWN=$(jq -c --arg n "$FOCUS" '.[$n] | select(.is_party_member and .character_sheet)
+                    | .character_sheet + {name: $n}' "$NPCS" 2>/dev/null)
+    fi
+    if [ -z "$SHOWN" ]; then
+        FOCUS=""
+        SHOWN=$(cat "$CHAR")
+    fi
+    sheet() {
+        local v
+        v=$(printf '%s' "$SHOWN" | jq -r "($1) // empty | tostring | gsub(\"[[:cntrl:]]\"; \" \")" 2>/dev/null)
+        printf '%s' "${v:-–}"
+    }
+
+    NAME=$(sheet '.name');          RACE=$(sheet '.race')
+    CLASS=$(sheet '.class');        STATUS=$(sheet '.status')
+    HP_CUR=$(sheet '.hp.current');  HP_MAX=$(sheet '.hp.max')
+    WP_CUR=$(sheet '.wp.current');  WP_MAX=$(sheet '.wp.max')
+    ARMOUR=$(sheet '.armor.rating')
+    HELMET=$(sheet '.helmet.rating')
+    GOLD_N=$(sheet '.gold'); SILVER_N=$(sheet '.silver'); COPPER_N=$(sheet '.copper')
+    CONDS=$(printf '%s' "$SHOWN" | jq -r '(.conditions // []) | join(", ")' 2>/dev/null)
     LOC=$(field "$OVER" '.player_position.current_location')
     DATE=$(field "$OVER" '.current_date');  TOD=$(field "$OVER" '.time_of_day')
 
@@ -114,8 +139,8 @@ if [ "$MODEL" = "d20-roll-under" ]; then
         fi
         if [ "$HP_CUR" -eq 0 ]; then
             STATE=$(term ui.dying "Dying · death rolls {successes} successes / {failures} failures")
-            STATE=${STATE//\{successes\}/$(field "$CHAR" '.death_rolls.successes')}
-            STATE=${STATE//\{failures\}/$(field "$CHAR" '.death_rolls.failures')}
+            STATE=${STATE//\{successes\}/$(sheet '.death_rolls.successes')}
+            STATE=${STATE//\{failures\}/$(sheet '.death_rolls.failures')}
         fi
     fi
     if [ "$STATUS" = "dead" ]; then
@@ -136,10 +161,62 @@ if [ "$MODEL" = "d20-roll-under" ]; then
     TAIL="${STATEC}${STATE}${RESET}"
     [ -n "$CONDS" ] && TAIL+=" ${SEP} ${AMBER}${CONDS}${RESET}"
 
+    # Weapons at hand; the ones held right now are bold.
+    ARMS=""
+    while IFS=$'\t' read -r held weapon; do
+        [ -n "$weapon" ] || continue
+        [ -n "$ARMS" ] && ARMS+=" ${SEP} "
+        if [ "$held" = "1" ]; then ARMS+="${BOLD}${weapon}${RESET}"; else ARMS+="${DIM}${weapon}${RESET}"; fi
+    done < <(printf '%s' "$SHOWN" | jq -r '(.holding // []) as $h | (.weapons // [])[]
+                 | .name as $n | [(if ($h | index($n)) then "1" else "0" end), $n] | @tsv' 2>/dev/null)
+
+    # The others: the PC (when someone else is in focus) and the party.
+    OTHERS=()
+    while IFS=$'\t' read -r who cur max state; do
+        [ -n "$who" ] || continue
+        colour="$GREEN"
+        if num "$cur" && num "$max" && [ "$max" -gt 0 ]; then
+            [ $(( cur * 100 )) -lt $(( max * 75 )) ] && colour="$AMBER"
+            [ $(( cur * 100 )) -lt $(( max * 30 )) ] && colour="$RED"
+        fi
+        line="${who} ${colour}${cur}/${max}${RESET}"
+        [ -n "$state" ] && line+=" ${AMBER}${state}${RESET}"
+        OTHERS+=("$line")
+    done < <({
+        row='[.name, (.hp.current | tostring), (.hp.max | tostring), ((.conditions // []) | join(", "))] | @tsv'
+        [ -n "$FOCUS" ] && jq -r "$row" "$CHAR" 2>/dev/null
+        jq -r --arg focus "$FOCUS" "to_entries[]
+              | select(.value.is_party_member and .value.character_sheet and .key != \$focus)
+              | .value.character_sheet + {name: .key} | $row" "$NPCS" 2>/dev/null
+    })
+
+    # Printed width of a line without its colour codes.
+    width() { local plain; plain=$(printf '%s' "$1" | sed 's/\x1b\[[0-9;]*m//g'); printf '%s' "${#plain}"; }
+
+    # The others go beside the short lines, never beside the long vitals line,
+    # flush with the right end of the frame. No line starts with a space: Claude
+    # Code trims it, which would shift what is aligned after it.
+    LEFT=("${TEAL}⚔ ${BOLD}${NAME}${RESET}  ${DIM}${RACE} ${CLASS}${RESET}  ${SEP}  ${AMBER}${LOC}${RESET}")
+    [ -n "$ARMS" ] && LEFT+=("${DIM}$(term ui.at_hand "At hand")${RESET} ${ARMS}")
+    LEFT+=("${DIM}${DATE} ${RESET}${SEP}${DIM} ${TOD}${RESET}")
+    if [ "${#OTHERS[@]}" -gt 0 ]; then
+        cols=$(hud_width)
+        slots=${#LEFT[@]}
+        for (( i = slots; i < ${#OTHERS[@]}; i++ )); do
+            OTHERS[slots-1]+=" ${SEP} ${OTHERS[i]}"
+        done
+        for (( i = 0; i < slots && i < ${#OTHERS[@]}; i++ )); do
+            gap=$(( cols - $(width "${LEFT[i]}") - $(width "${OTHERS[i]}") ))
+            [ "$gap" -lt 3 ] && gap=3
+            printf -v pad '%*s' "$gap" ''
+            LEFT[i]+="${pad}${OTHERS[i]}"
+        done
+    fi
+
     divider "$RULEC" "$ORNC"
-    printf '%s\n' "${TEAL}⚔ ${BOLD}${NAME}${RESET}  ${DIM}${RACE} ${CLASS}${RESET}  ${SEP}  ${AMBER}${LOC}${RESET}"
-    printf '%s\n' "  $(term ui.hp HP) ${HPC}${BAR}${RESET} ${HP_CUR}/${HP_MAX} ${SEPV} $(term ui.wp WP) ${WP_CUR}/${WP_MAX} ${SEPV} ${DIM}$(term ui.armor Armor)${RESET} ${DEFENCE} ${SEPV} ${GOLD}${GOLD_N} $(term coins.gold gc) ${SILVER_N} $(term coins.silver sc) ${COPPER_N} $(term coins.copper cc)${RESET} ${SEPV} ${TAIL}"
-    printf '  %s%s %s %s%s\n' "$DIM" "$DATE" "$SEP" "$TOD" "$RESET"
+    printf '%s\n' "${LEFT[0]}"
+    printf '%s\n' "$(term ui.hp HP) ${HPC}${BAR}${RESET} ${HP_CUR}/${HP_MAX} ${SEPV} $(term ui.wp WP) ${WP_CUR}/${WP_MAX} ${SEPV} ${DIM}$(term ui.armor Armor)${RESET} ${DEFENCE} ${SEPV} ${GOLD}${GOLD_N} $(term coins.gold gc) ${SILVER_N} $(term coins.silver sc) ${COPPER_N} $(term coins.copper cc)${RESET} ${SEPV} ${TAIL}"
+    printf '%s\n' "${LEFT[@]:1}"
     divider "$RULEC" "$ORNC"
     exit 0
 fi

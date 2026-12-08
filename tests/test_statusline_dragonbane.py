@@ -15,7 +15,7 @@ SHEET = {"name": "Berimund", "race": "Mossfolk", "class": "Tester",
          "death_rolls": {"successes": 1, "failures": 2}}
 
 
-def render(tmp_path, sheet, model="d20-roll-under"):
+def render(tmp_path, sheet, model="d20-roll-under", party=None, focus=None):
     (tmp_path / "tools").mkdir()
     shutil.copy(SCRIPT, tmp_path / "tools")
     camp = tmp_path / "world-state/campaigns/dod"
@@ -26,7 +26,9 @@ def render(tmp_path, sheet, model="d20-roll-under"):
     (camp / "character.json").write_text(text)
     (camp / "campaign-overview.json").write_text(json.dumps(
         {"current_date": "Day 2", "time_of_day": "Morning",
-         "player_position": {"current_location": "The Three Pots"}}))
+         "player_position": {"current_location": "The Three Pots"},
+         "preferences": {"status_focus": focus}}))
+    (camp / "npcs.json").write_text(json.dumps(party or {}))
     done = subprocess.run(["bash", str(tmp_path / "tools/gm-statusline.sh")],
                           input="{}", capture_output=True, text=True, check=True)
     assert done.stderr == ""
@@ -75,3 +77,35 @@ def test_missing_or_broken_sheet_shows_dashes(tmp_path, sheet):
 def test_other_campaigns_keep_the_old_layout(tmp_path):
     out = render(tmp_path, {**SHEET, "level": 3}, model="d20-vs-dc")
     assert "Lv3" in out and "XP" in out
+
+
+PARTY = {"Urd": {"is_party_member": True, "character_sheet": {
+             "race": "Stonefolk", "class": "Brawler", "hp": {"current": 4, "max": 13},
+             "wp": {"current": 9, "max": 9}, "conditions": ["angry"],
+             "weapons": [{"name": "Pan"}]}},
+         "Barman": {"description": "no sheet"}}
+
+
+def test_weapons_at_hand_and_the_held_one_is_marked(tmp_path):
+    sheet = {**SHEET, "weapons": [{"name": "Knife"}, {"name": "Bow"}], "holding": ["Bow"]}
+    out = render(tmp_path, sheet)
+    assert "At hand Knife · Bow\n" in out
+
+
+def test_companions_are_listed_to_the_right(tmp_path):
+    out = render(tmp_path, SHEET, party=PARTY)
+    first = next(line for line in out.splitlines() if line.startswith("⚔"))
+    rule = out.splitlines()[0]
+    assert first.endswith("   Urd 4/13 angry") and "Barman" not in out
+    assert len(first) == len(rule)
+    assert not any(line.startswith(" ") for line in out.splitlines())
+
+
+def test_focus_swaps_the_main_panel(tmp_path):
+    out = render(tmp_path, SHEET, party=PARTY, focus="Urd")
+    assert "⚔ Urd  Stonefolk Brawler" in out and "HP ███░░░░░░░ 4/13" in out
+    assert "At hand Pan" in out and "   Berimund 13/13" in out
+
+
+def test_an_unknown_focus_shows_the_player_character(tmp_path):
+    assert "⚔ Berimund" in render(tmp_path, SHEET, party=PARTY, focus="Gone")

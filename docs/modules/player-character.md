@@ -15,7 +15,7 @@ generated: { by: cursor-grok-4.6, at: 2026-08-14T19:39:48Z }
 
 Two shapes exist, and only one is written: **flat** (`name`, `hp`, `stats`, `level`,
 `gold` as top-level keys) is what the entire runtime reads — `player_manager`, the session
-brief, `gm-campaign.sh list`, and the jq statusline (a `d20-roll-under` campaign gets its own Swedish layout: KP, VP, armour, coins and conditions, no level or XP). The **open** shape
+brief, `gm-campaign.sh list`, and the jq statusline (a `d20-roll-under` campaign gets its own Swedish layout: KP, VP, armour, coins and conditions, no level or XP; also the weapons at hand with the held ones bold (`gm-roll.sh hold`), the companions' HP flush right, and `gm-roll.sh focus` to give a companion the main panel). The **open** shape
 (`identity`/`vitals`/`attributes`/…) is accepted on read and converted.
 
 `to_flat` and `to_open_schema` are lossless inverses. That matters for kit-agnosticism: a

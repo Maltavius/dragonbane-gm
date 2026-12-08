@@ -26,6 +26,8 @@
 #   gm-roll.sh dead --member "<name>"                   A companion dies
 #   gm-roll.sh equip "<item>"                           Wield / wear; old armour is packed
 #   gm-roll.sh unequip "<item>" [--drop]                To the pack, or gone
+#   gm-roll.sh hold ["<weapon>" ...]                    In the hands now (bold in the status line)
+#   gm-roll.sh focus ["<companion>"]                    Whose sheet the status line shows
 #
 # Treasure cards (a drawn card goes back; coin values are rolled and saved):
 #   gm-roll.sh treasure [--count N] [--total N] [--no-save] [--member "<name>"]

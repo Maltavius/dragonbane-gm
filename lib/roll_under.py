@@ -333,6 +333,39 @@ class RollUnder:
         self._update_sheet(**{slot: worn, 'equipment': packed, 'stowed': stowed})
         return self._gear_report(**({'dropped': name} if drop else {'packed': name}))
 
+    def hold(self, items: List[str]) -> Dict[str, Any]:
+        """Which wielded weapons are in the hands right now; none empties them.
+        A two-handed weapon is held alone, otherwise at most two."""
+        char = self._pc()
+        wielded = char.get('weapons') or []
+        held = []
+        for item in items:
+            weapon = next((w for w in wielded
+                           if str(w.get('name')).casefold() == item.strip().casefold()), None)
+            if weapon is None:
+                raise ValueError(f"'{item}' is not among the weapons at hand - equip it first")
+            held.append(weapon)
+        two_handed = any(str(w.get('grip')).casefold() == '2h' for w in held)
+        if len(held) > (1 if two_handed else 2):
+            raise ValueError("two hands: one two-handed weapon, or at most two others")
+        names = [w['name'] for w in held]
+        self._update_sheet(holding=names)
+        return {'character': char.get('name'), 'holding': ', '.join(names)}
+
+    def focus(self, name: str = None) -> Dict[str, Any]:
+        """Whose sheet the status line shows: a companion, or (no name) the PC."""
+        who = None
+        if name and name.casefold() != str(self._pc().get('name')).casefold():
+            who = self.companion(name)
+            if who is None:
+                raise ValueError(f"{name} is neither the player character nor a companion")
+        overview = self.players.json_ops.load_json("campaign-overview.json") or {}
+        preferences = {**(overview.get("preferences") or {}), "status_focus": who}
+        if not self.players.json_ops.save_json("campaign-overview.json",
+                                               {**overview, "preferences": preferences}):
+            raise ValueError("could not save campaign-overview.json")
+        return {'status_line': who or self._pc().get('name')}
+
     def _tables(self) -> Dict[str, Any]:
         if not self.data_file.is_file():
             raise ValueError(f"the gear tables are missing: {self.data_file}")
@@ -797,6 +830,8 @@ def main():
     unequip = sub.add_parser('unequip', help='Put a wielded or worn item in the pack')
     unequip.add_argument('item')
     unequip.add_argument('--drop', action='store_true', help='Gone: broken, lost or sold')
+    sub.add_parser('hold', help='Weapons in the hands now').add_argument('items', nargs='*')
+    sub.add_parser('focus', help='Whose sheet the status line shows').add_argument('name', nargs='?')
     hidden = sub.add_parser('secret', help='Secret roll, coded output')
     hidden.add_argument('value', type=int)
     hidden.add_argument('advantage', type=int, nargs='?', default=0,
@@ -811,7 +846,7 @@ def main():
                                         metavar='SKILL=RESULT')
 
     for name in ('check', 'opposed', 'death', 'mark', 'improve', 'session-end', 'teacher',
-                 'weakness', 'coin', 'wp', 'memento', 'dead', 'equip', 'unequip'):
+                 'weakness', 'coin', 'wp', 'memento', 'dead', 'equip', 'unequip', 'hold'):
         sub.choices[name].add_argument('--member', help='A party companion, not the PC')
 
     args = parser.parse_args(strip_json_flag(sys.argv[1:]))
@@ -830,6 +865,10 @@ def main():
         if args.action in ('equip', 'unequip'):
             result = (rolls.equip(args.item) if args.action == 'equip' else
                       rolls.unequip(args.item, args.drop))
+            emit(result, " · ".join(f"{k}: {v or '—'}" for k, v in result.items()), json_mode)
+            return
+        if args.action in ('hold', 'focus'):
+            result = rolls.hold(args.items) if args.action == 'hold' else rolls.focus(args.name)
             emit(result, " · ".join(f"{k}: {v or '—'}" for k, v in result.items()), json_mode)
             return
         if args.action in ('coin', 'wp', 'memento', 'dead'):

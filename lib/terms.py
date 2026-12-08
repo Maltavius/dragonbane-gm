@@ -90,6 +90,7 @@ UI = {
     'dying': 'Dying · death rolls {successes} successes / {failures} failures',
     'dead': 'Dead',
     'of_which_helmet': 'helmet',
+    'at_hand': 'At hand',
     'new_day': 'A new day began ({days}): write the date with gm-time.sh',
     'deprived': 'lacks sleep ({n} shifts awake): VP and conditions do not heal',
     'collapses': 'no VP left: collapses and sleeps at least a shift',
