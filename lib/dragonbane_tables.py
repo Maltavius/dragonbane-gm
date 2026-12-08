@@ -124,7 +124,11 @@ NOTES = """Notes on the fields:
   from your own spelling. `kin_ability` is the word before the colon on a kin page.
 - layout.fonts: `heading` is the family of ability headings and stat blocks (no weight
   suffix), `symbol` the font of the bullet lines, `body` the running text, `emphasis`
-  the font of skill names inside running text."""
+  the font of skill names inside running text.
+- Give `body` and `emphasis` as widely as they hold: `Minion` also covers its italic,
+  `SemiBold` every family's. A full font name cuts texts short.
+- layout.spells.mishaps: the column heading of the mishap table, the words after 'D20',
+  not the chapter heading."""
 
 
 # ---------------------------------------------------------------- reading the PDF
@@ -445,23 +449,55 @@ def _tables(check: _Check, tables: Dict, skills: List[str], creation: Any,
 def try_layout(draft: Dict[str, Any], pdfs: List[str]) -> Tuple[List[str], List[str]]:
     """(errors, notes) from reading abilities and monsters with the draft's layout.
     Every ability the tables name must be found, which shows a wrong word or font."""
-    from dragonbane_books import parse_abilities, parse_monsters, read_lines
+    from dragonbane_books import (cut_texts, parse_abilities, parse_mishaps, parse_monsters,
+                                  parse_spells, read_lines)
 
     layout = (draft.get("ruleset") or {}).get("layout")
     if not layout:
         return [], []
-    abilities, monsters, pages = [], [], []
+    abilities, monsters, spells, mishaps, pages = [], [], [], [], []
+    cut: Dict[str, List[str]] = {}
     for pdf in pdfs:
         if not Path(pdf).is_file():
             raise ValueError(f"no such file: {pdf}")
-        lines = read_lines(pdf)
-        abilities += parse_abilities(lines, layout)
-        found, problems = parse_monsters(lines, layout, read_lines(pdf, columns=False))
+        lines, whole = read_lines(pdf), read_lines(pdf, columns=False)
+        read_abilities = parse_abilities(lines, layout)
+        found, problems = parse_monsters(lines, layout, whole)
+        read_spells = []
+        if layout.get("spells"):
+            read_spells, unread = parse_spells(lines, layout)
+            problems += unread
+            mishaps = mishaps or parse_mishaps(whole, layout)
+        fonts = layout["fonts"]
+        # Each kind of text with the faces its parser reads.
+        kinds = (
+            ([(a["name"], a["description"]) for a in read_abilities],
+             (fonts["body"], fonts["emphasis"])),
+            ([(s["name"], s["description"]) for s in read_spells], (fonts["body"],)),
+            ([(m["name"], text) for m in found
+              for text in [m.get("abilities") or ""] + [a["text"] for a in m["attacks"]]],
+             (f"{fonts['heading']}-Regular", fonts["emphasis"])))
+        for texts, covered in kinds:
+            for font, names in cut_texts(lines, texts, layout, covered).items():
+                cut.setdefault(font, []).extend(names)
+        abilities += read_abilities
         monsters += found
+        spells += read_spells
         pages += [f"{Path(pdf).name} p.{p['page']} ({p['problem']})" for p in problems]
+    notes = [f"layout read {len(abilities)} abilities and {len(monsters)} monsters"]
+    # Not errors: a boxed list in a book can lose lines with any layout.
+    notes += [f"TEXT CUT OFF: lines in {font} were left out - if that face is running text, "
+              f"widen layout.fonts.body or emphasis: {', '.join(sorted(set(names)))}"
+              for font, names in sorted(cut.items())]
+    if layout.get("spells"):
+        notes.append(f"layout read {len(spells)} spells and tricks, {len(mishaps)} mishaps")
+        if not spells:
+            notes.append("no spells read: check layout.spells unless these books have none")
+        elif not mishaps:
+            notes.append("no mishap table read: layout.spells.mishaps is the table's column "
+                         "heading, the words after 'D20'")
     return layout_errors(draft, abilities, monsters), (
-        [f"layout read {len(abilities)} abilities and {len(monsters)} monsters"]
-        + ([f"not parsed: {', '.join(pages)}"] if pages else []))
+        notes + ([f"not parsed: {', '.join(pages)}"] if pages else []))
 
 
 def layout_errors(draft: Dict[str, Any], abilities: List[Dict], monsters: List[Dict]) -> List[str]:

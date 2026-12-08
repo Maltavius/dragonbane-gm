@@ -191,7 +191,8 @@ copy that private `ruleset.json` into the campaign. Otherwise:
    on three pages: a kin, a hero ability and a monster (the rulebook will do).
 5. `bash tools/gm-extract.sh tables-check <draft files> --pdf "<rules.pdf>"` until it
    is valid (`--pdf` tries `layout` on the book; repeat it for a bestiary), and go
-   through its notes. Then `tables-write <draft files> --pdf "<rules.pdf>"`.
+   through its notes. A `TEXT CUT OFF` note is a too narrow font until you have
+   looked: widen it and check again. Then `tables-write <draft files> --pdf "<rules.pdf>"`.
    `--replace` overwrites existing tables: ask the player first.
 
 Say which tables you read, not their contents. Then read abilities and monsters

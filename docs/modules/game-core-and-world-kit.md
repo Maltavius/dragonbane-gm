@@ -160,6 +160,9 @@ the reading because editions and languages differ; the validator checks shape an
 cross-references, **not** that a number matches the book. With `--pdf`, `tables-check` and
 `tables-write` also read the book with the draft's `layout` and fail when an ability the
 tables name is not found, because a wrong layout word otherwise only drops entries silently.
+A too narrow font word instead shortens texts, so a text that stops mid-sentence before a line in
+an unread face is reported as `TEXT CUT OFF`. That is a note, not a failure: the parser can lose
+lines in boxed lists whatever the layout says.
 
 ## Roll-under character creation
 

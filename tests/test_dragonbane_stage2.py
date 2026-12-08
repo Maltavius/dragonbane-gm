@@ -243,6 +243,19 @@ def test_ability_text_stops_at_a_chapter_page():
     assert [a['description'] for a in found] == ["An invented description."]
 
 
+def test_text_cut_by_a_narrow_font_is_pointed_out():
+    start = "A sentence that does not end on this"
+    lines = [_line(start, top=100), _line("INVENTED line.", "Other-Italic", top=112)]
+    cut = books.cut_texts(lines, [("Knack", start)], LAYOUT, ("MinionPro",))
+    assert cut == {"Other-Italic": ["Knack"]}
+    whole = f"{start} INVENTED line."
+    assert books.cut_texts(lines, [("Knack", whole)], LAYOUT, ("MinionPro",)) == {}
+    # A face the parser reads was left out on purpose, and a finished sentence may end.
+    assert books.cut_texts(lines, [("Knack", start)], LAYOUT, ("MinionPro", "Italic")) == {}
+    done = [_line(f"{start}.", top=100), _line("Something else.", "Other-Italic", top=112)]
+    assert books.cut_texts(done, [("Knack", f"{start}.")], LAYOUT, ("MinionPro",)) == {}
+
+
 def _monster_page(page, title, table=True):
     lines = [books.Line(page, -1, 80, 200, 34, "Hideout-Black", title),
              _line("Ferocity: 2 Size: Large", "Hideout-Bold", 0, page, 500, 85),

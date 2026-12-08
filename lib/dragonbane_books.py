@@ -187,6 +187,49 @@ def _ability(lines: List[Line], start: int, name: str, kind: str, body_font: str
     return entry
 
 
+# ---------------------------------------------------------------- cut texts
+
+SENTENCE_END = (".", "!", "?", ":", ")", "”")
+
+
+def cut_texts(lines: List[Line], texts: List, layout: Dict[str, Any],
+              covered: tuple) -> Dict[str, List[str]]:
+    """{font: [names]} for texts that lost lines to a too narrow `layout.fonts`.
+    `texts` is [(name, text)]. A text is cut when it has a line that stops inside a
+    sentence but not the line right under it, set in a face none of `covered` (what
+    the parser of these texts reads) names."""
+    fonts = layout["fonts"]
+    heads = (f"{fonts['heading']}-Bold", f"{fonts['heading']}-Black")
+
+    def key(text: str) -> str:
+        return "".join(text.replace("­", "").replace("-", "").split()).casefold()
+
+    columns: Dict[tuple, List[Line]] = {}
+    for line in lines:
+        if line.column >= 0:
+            columns.setdefault((line.page, line.column), []).append(line)
+    follows: Dict[str, List[tuple]] = {}
+    for column in columns.values():
+        for a, b in zip(column, column[1:]):
+            # A short line is too common a phrase to tell where it came from.
+            if 0 < b.top - a.top <= 14 and len(key(a.text)) >= 20 \
+                    and not a.text.endswith(SENTENCE_END):
+                follows.setdefault(key(a.text), []).append((key(b.text)[:8], a.font, b.font))
+    found: Dict[str, List[str]] = {}
+    for name, text in texts:
+        whole = key(text)
+        for start, options in follows.items():
+            # The same line may stand in several places: one of them must fit.
+            if start not in whole or any(start + next_ in whole for next_, _, _ in options):
+                continue
+            for _, before, font in options:
+                if (font != before and font not in heads and fonts["symbol"] not in font
+                        and not any(word in font for word in covered)
+                        and name not in found.get(font, [])):
+                    found.setdefault(font, []).append(name)
+    return found
+
+
 # ---------------------------------------------------------------- monsters
 
 # One face, or a range of them ("3–4") that share an attack.
