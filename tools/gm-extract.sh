@@ -610,7 +610,7 @@ case "$1" in
         $PYTHON_CMD "$LIB_DIR/book_bible.py" "$verb" "$CAMPAIGN_DIR" "$@"
         ;;
 
-    tables-pages|tables-fonts|tables-schema|tables-check|tables-write|tables-gear|tables-layout|tables-terms)
+    tables-pages|tables-fonts|tables-schema|tables-check|tables-write|tables-gear|tables-layout|tables-terms|tables-metal)
         # Dragonbane: skills, terms and creation tables from the user's rulebook.
         #   tables-pages <rules.pdf>          page text, to read the tables from
         #   tables-fonts <book.pdf> <page>    fonts, for the parser's `layout`
@@ -620,6 +620,7 @@ case "$1" in
         #   tables-gear <draft.json ...>      only weapons, armor, helmets, aliases
         #   tables-layout <draft.json ...>    only ruleset.layout words
         #   tables-terms <draft.json ...>     only ruleset.terms words
+        #   tables-metal --yes NAME --no NAME  which gear is metal (stops magic)
         verb="${1#tables-}"; shift
         args=()
         for arg in "$@"; do

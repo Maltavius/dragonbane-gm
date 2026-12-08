@@ -89,7 +89,8 @@ SCHEMA = {
             "gear": [["..."], ["..."], ["..."]],
         }],
         "weapons": {"<weapon>": {"grip": "1h", "strength": None, "range": "2", "damage": "D8",
-                                 "durability": 9, "price": "<as printed>", "features": []}},
+                                 "durability": 9, "price": "<as printed>", "features": [],
+                                 "metal": True}},
         "armor": {"<armor>": {"name": "<armor>", "rating": 0, "bane_on": ["<skill>"]}},
         "helmets": {"<helmet>": {"name": "<helmet>", "rating": 0,
                                  "bane_on": ["<skill>", "ranged_attacks"]}},
@@ -114,6 +115,8 @@ NOTES = """Notes on the fields:
 - gear: one item per entry; 'two daggers' is two entries. Money goes in `silver`, not here.
 - weapons, armor, helmets: every row of the book's tables, not only starting gear.
   Rows that modify a weapon (such as a quality) are not weapons.
+- metal (optional, weapons/armor/helmets): true when the piece is wholly or partly metal
+  (it stops magic), false when not; leave it out when the book does not tell.
 - aliases: only where a gear list's name differs from the table's. Case does not matter.
 - trinkets: gear items the book calls small or gives no weight.
 - mounts: animals and vehicles in the gear lists; they are not carried.
@@ -384,6 +387,10 @@ def _tables(check: _Check, tables: Dict, skills: List[str], creation: Any,
             if check.need(ok, f"{key} '{name}': name, a numeric rating and a bane_on list"):
                 unknown = [s for s in worn["bane_on"] if s != "ranged_attacks" and s not in skills]
                 check.need(not unknown, f"{key} '{name}': bane_on is not a skill: {unknown}")
+    for key in ("weapons", "armor", "helmets"):
+        for name, row in (tables.get(key) or {}).items():
+            check.need(not isinstance(row, dict) or type(row.get("metal", False)) is bool,
+                       f"{key} '{name}': metal is true or false")
     for key in ("trinkets", "mounts"):
         check.words(tables.get(key), f"tables.{key}", empty=True)
     for key in ("weaknesses", "mementos", "appearances"):
@@ -548,9 +555,39 @@ def write_gear(draft: Dict[str, Any], private: Path = None) -> Dict[str, Any]:
     backup = tables_file.with_name(f"{tables_file.name}.bak-{datetime.now():%Y%m%d-%H%M%S}")
     shutil.copy2(tables_file, backup)
     new = {key: draft["tables"][key] for key in GEAR_KEYS}
+    # A draft that says nothing about metal keeps the marks already made.
+    for key in ("weapons", "armor", "helmets"):
+        for name, row in new[key].items():
+            old = (tables.get(key) or {}).get(name) or {}
+            if "metal" in old and "metal" not in row:
+                new[key] = {**new[key], name: {**row, "metal": old["metal"]}}
     _save(tables_file, {**tables, **new})
     counts = ", ".join(f"{len(new[k])} {k}" for k in GEAR_KEYS)
     return {"written": [str(tables_file)], "backup": str(backup), "notes": [counts] + notes}
+
+
+def mark_metal(metal: List[str], not_metal: List[str], private: Path = None) -> Dict[str, Any]:
+    """Say which pieces in the private gear tables are metal. The old file is kept."""
+    tables_file = Path(private or PRIVATE) / "chargen.json"
+    if not tables_file.is_file():
+        raise ValueError(f"no tables to update: {tables_file} (use `write` first)")
+    tables = json.loads(tables_file.read_text(encoding="utf-8"))
+    index = {name.casefold(): (key, name) for key in ("weapons", "armor", "helmets")
+             for name in tables.get(key) or {}}
+    wanted = [(name, True) for name in metal] + [(name, False) for name in not_metal]
+    unknown = [name for name, _ in wanted if name.casefold() not in index]
+    if unknown or not wanted:
+        raise ValueError(f"not in the gear tables: {', '.join(unknown)}" if unknown
+                         else "name pieces with --yes and/or --no")
+    backup = tables_file.with_name(f"{tables_file.name}.bak-{datetime.now():%Y%m%d-%H%M%S}")
+    shutil.copy2(tables_file, backup)
+    for name, flag in wanted:
+        key, found = index[name.casefold()]
+        tables[key][found]["metal"] = flag
+    _save(tables_file, tables)
+    unmarked = [name for key, name in index.values() if "metal" not in tables[key][name]]
+    return {"written": [str(tables_file)], "backup": str(backup), "marked": len(wanted),
+            "unmarked": unmarked}
 
 
 def write_words(part: str, draft: Dict[str, Any], campaign: Optional[Path],
@@ -595,6 +632,9 @@ def main():
     save = sub.add_parser("write", help="Validate and save draft files")
     gear = sub.add_parser("gear", help="Update only the gear tables from draft files")
     gear.add_argument("files", nargs="+")
+    metal = sub.add_parser("metal", help="Mark gear that is, or is not, metal")
+    metal.add_argument("--yes", action="append", default=[], metavar="NAME")
+    metal.add_argument("--no", action="append", default=[], metavar="NAME")
     for part in ("layout", "terms"):
         words = sub.add_parser(part, help=f"Add only `{part}` words from draft files")
         words.add_argument("files", nargs="+")
@@ -617,6 +657,11 @@ def main():
             result = write_pages(args.pdf)
             emit(result, f"{result['pages']} pages in {result['folder']} (see index.txt)",
                  json_mode)
+            return
+        if args.action == "metal":
+            result = mark_metal(args.yes, args.no)
+            emit(result, f"marked {result['marked']} · old file: {result['backup']}\n"
+                         f"unmarked: {'; '.join(result['unmarked']) or '—'}", json_mode)
             return
         draft = load_draft(args.files)
         if args.action in ("layout", "terms"):

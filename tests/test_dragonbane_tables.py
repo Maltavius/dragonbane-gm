@@ -11,7 +11,7 @@ import pytest
 
 from lib.dragonbane_chargen import CharGen
 from lib.dragonbane_tables import (SCHEMA, layout_errors, load_draft, merge, validate,
-                                   write, write_gear, write_pages, write_words)
+                                   mark_metal, write, write_gear, write_pages, write_words)
 from lib.schemas import validate_character
 
 from test_dragonbane_chargen import INVENTED, TEMPLATE
@@ -232,3 +232,17 @@ def test_gear_matches_the_tables_whatever_its_case(tmp_path, monkeypatch):
     sheet = gen.finish()
     assert [w["name"] for w in sheet["weapons"]] == ["Prod Stick"]
     assert sheet["equipment"] == ["Stone"]
+
+
+def test_metal_marks_are_set_and_survive_a_gear_update(tmp_path):
+    private = tmp_path / "private"
+    write(draft(), private=private)
+    tables = json.loads((private / "chargen.json").read_text(encoding="utf-8"))
+    first, *_ = tables["weapons"]
+    result = mark_metal([first], [], private)
+    assert result["marked"] == 1 and first not in result["unmarked"]
+    with pytest.raises(ValueError, match="not in the gear tables"):
+        mark_metal(["No such"], [], private)
+    write_gear(draft(), private)
+    tables = json.loads((private / "chargen.json").read_text(encoding="utf-8"))
+    assert tables["weapons"][first]["metal"] is True

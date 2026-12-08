@@ -39,8 +39,9 @@ def _find(name: str, names) -> str:
 
 
 class Casting(RollUnder):
-    def __init__(self, world_state_dir: str = None, member: str = None):
-        super().__init__(world_state_dir, member)
+    def __init__(self, world_state_dir: str = None, member: str = None,
+                 data_file: Path = None):
+        super().__init__(world_state_dir, member, data_file)
         self.world_state_dir = world_state_dir
 
     def _book(self) -> Dict[str, Any]:
@@ -81,11 +82,20 @@ class Casting(RollUnder):
     def _metal(self, char: Dict[str, Any]) -> List[str]:
         """Refuse worn or wielded metal; return the items nothing is known about."""
         held = [char.get("armor"), char.get("helmet"), *(char.get("weapons") or [])]
-        held = [item for item in held if item]
-        metal = [item.get("name") for item in held if item.get("metal") is True]
+        flags = [(item.get("name"), self._is_metal(item)) for item in held if item]
+        metal = [name for name, flag in flags if flag is True]
         if metal:
             raise ValueError(f"metal stops magic: put away {', '.join(metal)}")
-        return [item.get("name") for item in held if item.get("metal") is None]
+        return [name for name, flag in flags if flag is None]
+
+    def _is_metal(self, item: Dict[str, Any]):
+        """The sheet's own word, else the gear tables'; None when neither says."""
+        if "metal" in item:
+            return item["metal"]
+        try:
+            return self._gear(str(item.get("name")))[2].get("metal")
+        except ValueError:
+            return None
 
     def _save_cast(self, **cast) -> None:
         if not self.players.json_ops.save_json(LAST_CAST, cast):

@@ -51,7 +51,8 @@ def _sheet(camp):
 
 
 def _casting(camp):
-    return Casting(str(camp.parent.parent))
+    # Never the user's own gear tables.
+    return Casting(str(camp.parent.parent), data_file=camp / "gear.json")
 
 
 def test_wp_follow_the_grade_and_are_paid_on_a_failure(camp):
@@ -86,6 +87,16 @@ def test_metal_in_hand_stops_magic_and_unmarked_items_are_named(camp):
         _casting(camp).cast("Blink")
     _write(camp, {**SHEET, "weapons": [{"name": "Stick", "metal": False}, {"name": "Thing"}]})
     assert _casting(camp).cast("Blink")["metal_unknown"] == ["Thing"]
+
+
+def test_the_gear_tables_say_what_is_metal(camp):
+    (camp / "gear.json").write_text(json.dumps(
+        {"weapons": {"Pan": {"metal": True}, "Stick": {"metal": False}}}))
+    _write(camp, {**SHEET, "weapons": [{"name": "Pan"}]})
+    with pytest.raises(ValueError, match="put away Pan"):
+        _casting(camp).cast("Blink")
+    _write(camp, {**SHEET, "weapons": [{"name": "Stick"}]})
+    assert _casting(camp).cast("Blink")["metal_unknown"] == []
 
 
 def test_a_preview_costs_nothing(camp):

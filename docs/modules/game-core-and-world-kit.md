@@ -178,8 +178,8 @@ list among the abilities.
 
 In play `gm-roll.sh cast|refund|prepare|learn|study` (`lib/dragonbane_casting.py`) checks
 known, prepared, school, metal and WP and saves the cost; components, range and targets are
-the GM's to judge. Gear is metal only where its row says `"metal": true`; items that say
-nothing are listed in `metal_unknown`. `"magic_mishaps": true` in `ruleset.json` rolls the
+the GM's to judge. Whether gear is metal comes from the sheet's row, else from the private
+gear tables (`gm-extract.sh tables-metal` marks them); pieces that neither marks are listed in `metal_unknown`. `"magic_mishaps": true` in `ruleset.json` rolls the
 mishap table from `spells.json` on a demon.
 
 ## Ruleset syntax is normalized before the core sees it
