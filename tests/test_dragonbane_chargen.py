@@ -166,7 +166,7 @@ def test_trained_skills_are_checked(tmp_path, faces, skills, reason):
 def test_a_finished_character_is_a_valid_sheet(tmp_path, faces):
     gen = _gen(tmp_path)
     _ready(gen, faces)
-    gen.name("Mogge", "Blackfoot")
+    gen.name("Wibbet", "Blackfoot")
     gen.skills(EIGHT + ["Haggling", "Tinkering"])
     with pytest.raises(ValueError, match="Blade / Club"):
         gen.gear(1)
@@ -175,7 +175,7 @@ def test_a_finished_character_is_a_valid_sheet(tmp_path, faces):
     gen.detail('appearance', "Tall")
     sheet = gen.finish()
     assert validate_character(sheet, gen.kit) == (True, [])
-    assert sheet["name"] == "Mogge Blackfoot" and sheet["features"] == ["Quillfolk knack", "Knack"]
+    assert sheet["name"] == "Wibbet Blackfoot" and sheet["features"] == ["Quillfolk knack", "Knack"]
     assert sheet["weapons"][0]["name"] == "Club" and sheet["armor"]["rating"] == 2
     assert sheet["equipment"] == ["Stone", "4 rations"] and sheet["silver"] == 3
     assert sheet["skills"]["Tiptoe"] == 14 and sheet["skills"]["Foraging"] == 7
@@ -187,7 +187,7 @@ def test_a_finished_character_is_a_valid_sheet(tmp_path, faces):
 def test_a_magician_gets_a_school_and_free_text_spells(tmp_path, faces):
     gen = _gen(tmp_path)
     _ready(gen, faces, "Hexer", school="hexing")
-    gen.name("Tym")
+    gen.name("Zubbin")
     untrained = ["Twirling", "Sidestep", "Paddle", "Perching", "Fibbing", "Tiptoe",
                  "Whittling", "Chopping"]
     with pytest.raises(ValueError, match="must be one of the trained"):
@@ -236,10 +236,10 @@ def test_spells_are_checked_against_the_book(tmp_path, faces):
 def test_old_sheets_get_a_magic_block(tmp_path):
     gen = _gen(tmp_path)
     _spellbook(gen)
-    old = {"name": "Tym", "stats": {"INT": 10},
+    old = {"name": "Zubbin", "stats": {"INT": 10},
            "features": ["Quillfolk knack", "Magic", "mud eye", "Blink", "Home made"]}
     gen.players.json_ops.save_json("character.json", old)
-    assert list(gen.migrate_magic()["moved"]) == ["Tym"]
+    assert list(gen.migrate_magic()["moved"]) == ["Zubbin"]
     sheet = gen.players.json_ops.load_json("character.json")
     assert sheet["features"] == ["Quillfolk knack", "Magic", "Home made"]
     assert sheet["magic"] == {"known": ["Mud eye"], "prepared": ["Mud eye"], "tricks": ["Blink"]}

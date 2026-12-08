@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 
 SCRIPT = Path(__file__).parent.parent / "tools/gm-statusline.sh"
-SHEET = {"name": "Berimund", "race": "Mossfolk", "class": "Tester",
+SHEET = {"name": "Sprocket", "race": "Mossfolk", "class": "Tester",
          "hp": {"current": 13, "max": 13}, "wp": {"current": 14, "max": 14},
          "armor": {"rating": 1}, "helmet": None,
          "gold": 0, "silver": 3, "copper": 5, "conditions": [],
@@ -37,7 +37,7 @@ def render(tmp_path, sheet, model="d20-roll-under", party=None, focus=None):
 
 def test_full_sheet_has_no_level_ac_xp_or_gp(tmp_path):
     out = render(tmp_path, SHEET)
-    assert "⚔ Berimund  Mossfolk Tester  ·  The Three Pots" in out
+    assert "⚔ Sprocket  Mossfolk Tester  ·  The Three Pots" in out
     assert "HP ██████████ 13/13 │ WP 14/14 │ Armor 1 │ 0 gc 3 sc 5 cc │ Unhurt" in out
     assert "Day 2 · Morning" in out
     for gone in ("Lv", "AC", "XP", "gp"):
@@ -79,7 +79,7 @@ def test_other_campaigns_keep_the_old_layout(tmp_path):
     assert "Lv3" in out and "XP" in out
 
 
-PARTY = {"Urd": {"is_party_member": True, "character_sheet": {
+PARTY = {"Nib": {"is_party_member": True, "character_sheet": {
              "race": "Stonefolk", "class": "Brawler", "hp": {"current": 4, "max": 13},
              "wp": {"current": 9, "max": 9}, "conditions": ["angry"],
              "weapons": [{"name": "Pan"}]}},
@@ -96,16 +96,16 @@ def test_companions_are_listed_to_the_right(tmp_path):
     out = render(tmp_path, SHEET, party=PARTY)
     first = next(line for line in out.splitlines() if line.startswith("⚔"))
     rule = out.splitlines()[0]
-    assert first.endswith("   Urd 4/13 angry") and "Barman" not in out
+    assert first.endswith("   Nib 4/13 angry") and "Barman" not in out
     assert len(first) == len(rule)
     assert not any(line.startswith(" ") for line in out.splitlines())
 
 
 def test_focus_swaps_the_main_panel(tmp_path):
-    out = render(tmp_path, SHEET, party=PARTY, focus="Urd")
-    assert "⚔ Urd  Stonefolk Brawler" in out and "HP ███░░░░░░░ 4/13" in out
-    assert "At hand Pan" in out and "   Berimund 13/13" in out
+    out = render(tmp_path, SHEET, party=PARTY, focus="Nib")
+    assert "⚔ Nib  Stonefolk Brawler" in out and "HP ███░░░░░░░ 4/13" in out
+    assert "At hand Pan" in out and "   Sprocket 13/13" in out
 
 
 def test_an_unknown_focus_shows_the_player_character(tmp_path):
-    assert "⚔ Berimund" in render(tmp_path, SHEET, party=PARTY, focus="Gone")
+    assert "⚔ Sprocket" in render(tmp_path, SHEET, party=PARTY, focus="Gone")

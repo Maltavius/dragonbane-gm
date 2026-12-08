@@ -25,7 +25,7 @@ def world(tmp_path):
     (camp / "campaign-overview.json").write_text(json.dumps(
         {"time_of_day": "Morning", "current_date": "day 1", "current_character": "Pip"}))
     (camp / "npcs.json").write_text(json.dumps(
-        {"Urd": {"is_party_member": True, "character_sheet": {**SHEET, "name": "Urd"}}}))
+        {"Nib": {"is_party_member": True, "character_sheet": {**SHEET, "name": "Nib"}}}))
     (camp / "consequences.json").write_text(json.dumps({"active": [], "resolved": []}))
     return str(tmp_path)
 
@@ -41,8 +41,8 @@ def _pc(world):
     return json.loads((Path(world) / "campaigns/dod/character.json").read_text())
 
 
-def _urd(world):
-    return json.loads((Path(world) / "campaigns/dod/npcs.json").read_text())["Urd"]["character_sheet"]
+def _nib(world):
+    return json.loads((Path(world) / "campaigns/dod/npcs.json").read_text())["Nib"]["character_sheet"]
 
 
 def _edit(world, **fields):
@@ -54,7 +54,7 @@ def test_the_third_march_exhausts_and_there_is_no_fourth(world):
         Survival(world).travel(road=True)
     assert _pc(world)["conditions"] == []
     Survival(world).travel(road=True)
-    assert _pc(world)["conditions"] and _urd(world)["conditions"]
+    assert _pc(world)["conditions"] and _nib(world)["conditions"]
     with pytest.raises(ValueError, match="cannot march"):
         Survival(world).travel(road=True)
 
@@ -66,7 +66,7 @@ def test_off_the_road_the_guide_rolls(world, faces):
     report = Survival(world).travel("Tiptoe")
     assert not report["guide"]["success"] and any("7" in n for n in report["notes"])
     faces.append(1)
-    assert any("twice" in n for n in Survival(world).travel("Tiptoe", guide="Urd")["notes"])
+    assert any("twice" in n for n in Survival(world).travel("Tiptoe", guide="Nib")["notes"])
 
 
 def test_a_day_without_food_starves_and_stops_healing(world, faces):
@@ -98,7 +98,7 @@ def test_a_disease_breaks_out_after_a_day_and_is_beaten_by_winning(world, faces)
     Survival(world).sickness()
     assert _pc(world)["conditions"] and _pc(world)["hp"]["current"] == 6
     faces.extend([3, 19])                       # the carer wins
-    assert "beats" in Survival(world).sickness(carer="Urd", skill="Tiptoe")["sick"]
+    assert "beats" in Survival(world).sickness(carer="Nib", skill="Tiptoe")["sick"]
     assert not _pc(world)["afflictions"]
 
 
@@ -115,21 +115,21 @@ def test_a_light_burns_until_a_one(world, faces):
 def test_first_aid_uses_a_bandage_and_has_a_bane_without(world, faces):
     npcs = Path(world) / "campaigns/dod/npcs.json"
     data = json.loads(npcs.read_text())
-    data["Urd"]["character_sheet"]["hp"]["current"] = 0
+    data["Nib"]["character_sheet"]["hp"]["current"] = 0
     npcs.write_text(json.dumps(data))
     faces.extend([18])
-    result = RollUnder(world).first_aid("Urd", "Tiptoe")
+    result = RollUnder(world).first_aid("Nib", "Tiptoe")
     assert not result["success"] and result["bandages_left"] == 1
     assert _pc(world)["equipment"][1] == "Bandage (1)"
     _edit(world, equipment=[])
     faces.extend([3, 12])                       # a bane: the worse die counts
-    result = RollUnder(world).first_aid("Urd", "Tiptoe")
+    result = RollUnder(world).first_aid("Nib", "Tiptoe")
     assert not result["success"] and result["banes"]
     faces.extend([3, 4, 5])
-    result = RollUnder(world).first_aid("Urd", "Tiptoe")
-    assert result["success"] and _urd(world)["hp"]["current"] == 5
+    result = RollUnder(world).first_aid("Nib", "Tiptoe")
+    assert result["success"] and _nib(world)["hp"]["current"] == 5
     with pytest.raises(ValueError, match="0 HP"):
-        RollUnder(world).first_aid("Urd", "Tiptoe")
+        RollUnder(world).first_aid("Nib", "Tiptoe")
 
 
 def test_a_long_rest_reminds_the_hungry_and_can_feed_them(world, faces):
@@ -152,10 +152,10 @@ def test_other_food_feeds_without_touching_the_pack(world, faces):
 
 
 def test_the_gm_feeds_the_companions(world, faces):
-    report = Survival(world).rest("shift", who=[None, "Urd"], eat=True)
-    assert [n for n in report["notes"] if "GM decides" in n and n.startswith("Urd")]
-    assert _pc(world)["fed"] and _urd(world)["equipment"][0] == "2 rations"
-    assert not _urd(world).get("fed")
+    report = Survival(world).rest("shift", who=[None, "Nib"], eat=True)
+    assert [n for n in report["notes"] if "GM decides" in n and n.startswith("Nib")]
+    assert _pc(world)["fed"] and _nib(world)["equipment"][0] == "2 rations"
+    assert not _nib(world).get("fed")
 
 
 # --- loads, food from the wild, poison, torches -----------------------------------
@@ -255,7 +255,7 @@ def test_every_new_command_runs_and_asks_for_the_players_own_dice(world, faces, 
     run = lambda *argv: _run(world, monkeypatch, capsys, *argv)
     for argv in (["hunt", "--skill", "Tiptoe"], ["catch", "--skill", "Tiptoe", "--rations", "1"],
                  ["fish", "--skill", "Tiptoe", "--net"], ["gather", "--skill", "Tiptoe"],
-                 ["gather", "--skill", "Tiptoe", "--who", "Urd"]):
+                 ["gather", "--skill", "Tiptoe", "--who", "Nib"]):
         assert not run(*argv).startswith("exit"), argv
     faces.extend([2, 2])
     run("fish", "--skill", "Tiptoe", "--die", "2")
@@ -267,7 +267,7 @@ def test_every_new_command_runs_and_asks_for_the_players_own_dice(world, faces, 
     overview.write_text(json.dumps({**json.loads(overview.read_text()),
                                     "preferences": {"player_rolls": True}}))
     assert "pass --die" in run("hunt", "--skill", "Tiptoe")
-    assert not run("hunt", "--skill", "Tiptoe", "--who", "Urd").startswith("exit")
+    assert not run("hunt", "--skill", "Tiptoe", "--who", "Nib").startswith("exit")
     assert not run("hunt", "--skill", "Tiptoe", "--die", "3").startswith("exit")
     _edit(world, stats={**SHEET["stats"], "STR": 2}, equipment=["Anvil", "Anvil"])
     assert "--str-die" in run("travel", "--road")

@@ -22,7 +22,7 @@ def world(tmp_path):
     (camp / "campaign-overview.json").write_text(json.dumps(
         {"time_of_day": "Morning", "current_date": "day 1"}))
     (camp / "npcs.json").write_text(json.dumps(
-        {"Urd": {"is_party_member": True, "character_sheet": {**SHEET, "name": "Urd"}}}))
+        {"Nib": {"is_party_member": True, "character_sheet": {**SHEET, "name": "Nib"}}}))
     (camp / "consequences.json").write_text(json.dumps({"active": [], "resolved": []}))
     return str(tmp_path)
 
@@ -73,10 +73,10 @@ def test_a_nursed_stretch_rest_rolls_two_dice(world):
 
 def test_a_long_rest_restores_the_resting_and_tires_the_watch(world):
     Clock(world).rest("shift", who=["Pip"])
-    pip, urd = _pc(world), _read(world, "npcs.json")["Urd"]["character_sheet"]
+    pip, nib = _pc(world), _read(world, "npcs.json")["Nib"]["character_sheet"]
     assert (pip["hp"]["current"], pip["wp"]["current"], pip["conditions"]) == (20, 20, [])
-    assert (pip["awake_shifts"], urd["awake_shifts"]) == (0, 1)
-    assert urd["hp"]["current"] == 2
+    assert (pip["awake_shifts"], nib["awake_shifts"]) == (0, 1)
+    assert nib["hp"]["current"] == 2
 
 
 def test_lack_of_sleep_stops_healing_and_drains_wp(world):
@@ -92,10 +92,10 @@ def test_lack_of_sleep_stops_healing_and_drains_wp(world):
 
 def test_nothing_changes_when_one_of_the_resters_may_not(world):
     npcs = _read(world, "npcs.json")
-    npcs["Urd"]["character_sheet"]["hp"]["current"] = 0
+    npcs["Nib"]["character_sheet"]["hp"]["current"] = 0
     _edit(world, "npcs.json", **npcs)
     with pytest.raises(ValueError, match="0 HP"):
-        Clock(world).rest("shift", who=["Pip", "Urd"])
+        Clock(world).rest("shift", who=["Pip", "Nib"])
     assert _pc(world) == SHEET
 
 

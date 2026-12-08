@@ -31,8 +31,8 @@ def camp(tmp_path):
     rules = json.loads((ROOT / "tests/fixtures/dragonbane/ruleset.json").read_text())
     rules["layout"] = {"treasure": WORDS}
     (camp / "ruleset.json").write_text(json.dumps(rules))
-    (camp / "campaign-overview.json").write_text('{"current_character": "Tym"}')
-    (camp / "character.json").write_text(json.dumps({"name": "Tym", "silver": 1}))
+    (camp / "campaign-overview.json").write_text('{"current_character": "Zubbin"}')
+    (camp / "character.json").write_text(json.dumps({"name": "Zubbin", "silver": 1}))
     (camp / "treasures.json").write_text(json.dumps(
         [{"name": "Purse", "text": "WORTH 2D6 × 5 moons", "page": 1},
          {"name": "Eel", "text": "It bites.", "page": 1}]))

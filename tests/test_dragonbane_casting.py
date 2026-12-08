@@ -19,7 +19,7 @@ SPELLS = [_spell("Mud eye", graded=True), _spell("Soot veil"), _spell("Duck", ti
           _spell("Wet socks", "Anything"), _spell("Elsewhere", "Humming"),
           _spell("Blink", trick=True), _spell("Squeak", trick=True)]
 
-SHEET = {"name": "Tym", "stats": {"INT": 10, "CON": 10, "WIL": 10}, "conditions": [],
+SHEET = {"name": "Zubbin", "stats": {"INT": 10, "CON": 10, "WIL": 10}, "conditions": [],
          "hp": {"current": 10, "max": 10}, "wp": {"current": 10, "max": 10},
          "skills": {}, "secondary_skills": {"Hexing": {"value": 12, "attribute": "INT"}},
          "weapons": [], "armor": None, "helmet": None, "improvement_marks": {},
@@ -36,7 +36,7 @@ def camp(tmp_path):
     rules["layout"] = {"spells": {"any_school": "Anything", "reactive": "Reaction"}}
     rules["magic_mishaps"] = True
     (camp / "ruleset.json").write_text(json.dumps(rules))
-    (camp / "campaign-overview.json").write_text('{"current_character": "Tym"}')
+    (camp / "campaign-overview.json").write_text('{"current_character": "Zubbin"}')
     (camp / "spells.json").write_text(json.dumps({"spells": SPELLS, "mishaps": ["Oops"] * 20}))
     _write(camp, SHEET)
     return camp
@@ -134,12 +134,12 @@ def test_power_from_the_body_costs_hp_and_the_rest_is_lost(camp):
 def test_a_companion_pays_from_their_own_sheet(camp):
     sheet = {**SHEET, "wp": {"current": 0, "max": 10}}
     (camp / "npcs.json").write_text(json.dumps(
-        {"Urd": {"is_party_member": True, "character_sheet": sheet}}))
-    result = Casting(str(camp.parent.parent), member="Urd").cast(
+        {"Nib": {"is_party_member": True, "character_sheet": sheet}}))
+    result = Casting(str(camp.parent.parent), member="Nib").cast(
         "Mud eye", body_die=6, body_roll=4, faces=[3])
     assert (result["wp"], result["hp"]) == (0, 6)
-    urd = json.loads((camp / "npcs.json").read_text())["Urd"]["character_sheet"]
-    assert urd["hp"]["current"] == 6 and _sheet(camp)["wp"]["current"] == 10
+    nib = json.loads((camp / "npcs.json").read_text())["Nib"]["character_sheet"]
+    assert nib["hp"]["current"] == 6 and _sheet(camp)["wp"]["current"] == 10
 
 
 def test_preparing_is_limited_by_the_base_chance(camp):
