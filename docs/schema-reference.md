@@ -523,6 +523,10 @@ value are integers, that each secondary skill has `value` and `attribute`, and t
 `armor` / `helmet` have `rating` and a `bane_on` list. `race` and `class` hold kin and
 profession. `rest` and `carrying_capacity` are stored but nothing computes from them.
 
+`gm-roll.sh equip` / `unequip` move gear between `weapons` (at most three), `armor`,
+`helmet` and `equipment`. A packed piece whose stats differ from the gear tables is kept
+in `stowed` (`{name: {slot, row}}`) so that `equip` gives the same stats back.
+
 ## ruleset.json → terms (roll-under)
 
 The book's words for what code names in English. All parts are optional; the shape is in

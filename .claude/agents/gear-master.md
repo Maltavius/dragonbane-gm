@@ -24,7 +24,7 @@ Never use the D&D API, WebFetch, 5e stats or prices, or numbers from memory.
    ```
    If the file is missing, say so.
 2. **Everything else, and all prices**: `bash tools/gm-search.sh "<item>" --rag-only`, searching in the book's language. No price in the book → say there is none. A price the GM sets must be labelled as the GM's own.
-3. **Persisting**: coins with `bash tools/gm-roll.sh coin gold|silver|copper +N|-N` (`--member "<name>"` for companions; no automatic exchange). Packed items with `gm-player.sh inventory`. The equipped weapons, armor and helmet on the sheet have NO tool yet: say that the sheet was not updated, and never edit the JSON by hand.
+3. **Persisting**: coins with `bash tools/gm-roll.sh coin gold|silver|copper +N|-N` (`--member "<name>"` for companions; no automatic exchange). Packed items with `gm-player.sh inventory`. Wielded weapons and worn armor or helmet with `bash tools/gm-roll.sh equip "<name>"` and `unequip "<name>"` (`--drop` when broken, lost or sold; `--member "<name>"` for companions). `equip` takes a packed line of the same name, otherwise the item is new to the sheet, so remove it from wherever it came from. An item outside the tables cannot be equipped: say so. Never edit the JSON by hand.
 
 Answer in the language of the session, with item names and game terms exactly as the book spells them.
 

@@ -70,3 +70,75 @@ def test_damage_at_zero_counts_and_healing_clears(world):
 def test_hidden_roll_shows_only_a_code(world, advantage):
     codes = {RollUnder(world).hidden(10, advantage) for _ in range(40)}
     assert all(re.fullmatch(r"\d[ABCD]", c) for c in codes)
+
+
+GEAR = {"weapons": {"Stick": {"grip": "1h", "damage": "D6", "features": []}},
+        "armor": {"Hide armour": {"name": "Hide", "rating": 1, "bane_on": []},
+                  "Plate": {"name": "Plate", "rating": 6, "bane_on": ["Sneaking"]}},
+        "helmets": {"Pot": {"name": "Pot", "rating": 1, "bane_on": []}},
+        "aliases": {"Cudgel": "Stick"}}
+
+
+@pytest.fixture
+def outfitter(world, tmp_path):
+    data = tmp_path / "gear.json"
+    data.write_text(json.dumps(GEAR))
+    return lambda: RollUnder(world, member="Urd", data_file=data)
+
+
+def test_equip_moves_gear_between_pack_and_body(world, outfitter):
+    outfitter().equip("hide")
+    outfitter().equip("Plate")
+    outfitter().equip("Pot")
+    sheet = _urd(world)["character_sheet"]
+    assert sheet["armor"]["name"] == "Plate" and sheet["helmet"]["name"] == "Pot"
+    assert sheet["equipment"] == ["Hide"]
+    assert outfitter().equip("Hide")["from_pack"]
+    assert _urd(world)["character_sheet"]["equipment"] == ["Plate"]
+
+
+def test_equip_takes_the_table_key_or_the_name_on_the_sheet(world, outfitter):
+    for wanted in ("Hide armour", "Hide"):
+        assert outfitter().equip(wanted)["armor"] == "Hide"
+
+
+def test_only_three_weapons_at_hand(world, outfitter):
+    for _ in range(3):
+        outfitter().equip("Cudgel")
+    with pytest.raises(ValueError, match="three"):
+        outfitter().equip("Stick")
+    outfitter().unequip("stick", drop=True)
+    sheet = _urd(world)["character_sheet"]
+    assert len(sheet["weapons"]) == 2 and sheet["equipment"] == []
+
+
+def test_a_changed_piece_keeps_its_stats_in_the_pack(world, outfitter):
+    outfitter().equip("Stick")
+    npcs_file = Path(world) / "campaigns/dod/npcs.json"
+    npcs = json.loads(npcs_file.read_text())
+    npcs["Urd"]["character_sheet"]["weapons"][0]["damage"] = "D10"
+    npcs_file.write_text(json.dumps(npcs))
+    outfitter().unequip("Stick")
+    outfitter().equip("Stick")
+    assert _urd(world)["character_sheet"]["weapons"][0]["damage"] == "D10"
+
+
+def test_unknown_gear_changes_nothing(world, outfitter):
+    before = _urd(world)
+    with pytest.raises(ValueError, match="not a weapon"):
+        outfitter().equip("Banana")
+    with pytest.raises(ValueError, match="neither"):
+        outfitter().unequip("Stick")
+    assert _urd(world) == before
+
+
+def test_stored_stats_are_forgotten_once_the_piece_leaves_the_pack(world, outfitter):
+    npcs_file = Path(world) / "campaigns/dod/npcs.json"
+    outfitter().equip("Stick")
+    npcs = json.loads(npcs_file.read_text())
+    npcs["Urd"]["character_sheet"]["weapons"][0]["damage"] = "D10"
+    npcs_file.write_text(json.dumps(npcs))
+    outfitter().unequip("Stick")
+    NPCManager(world).update_npc_equipment("Urd", "remove", "Stick")
+    outfitter().equip("Stick")
+    assert _urd(world)["character_sheet"]["weapons"][0]["damage"] == "D6"

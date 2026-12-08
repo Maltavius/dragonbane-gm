@@ -21,7 +21,7 @@ This section REPLACES Process, DC ladder, Narrate by margin and spectacle XP bel
 - Death roll (PC at 0 HP): `bash tools/gm-roll.sh death`. It counts on the sheet and cannot be pushed. On the third failure run the Death Protocol.
 - Improvement marks (dragon or demon on a skill) are set on the sheet automatically.
 - **Party companions** roll on their own sheets with `--member "<name>"` (not `--npc --value`), so they get marks too. The GM rolls for them.
-- A companion at 0 HP: `gm-roll.sh death --member "<name>"`. Coins, WP, memento: `gm-roll.sh coin|wp|memento` (`--member` for companions).
+- A companion at 0 HP: `gm-roll.sh death --member "<name>"`. Coins, WP, memento: `gm-roll.sh coin|wp|memento` (`--member` for companions). Weapons, armour, helmet: `gm-roll.sh equip|unequip "<item>"` (`unequip --drop` when it is gone).
 - Secret rolls (sneaking NPC, traps, intentions): `gm-roll.sh secret <value> [1|-1]` → digit + A dragon, B success, C failure, D demon.
 - At 0 HP, damage through `gm-player.sh hp` counts as a failed death roll, and any healing above 0 clears the count.
 - Abilities are listed in the campaign's `abilities.json` (requirement, WP cost, text). Pay WP with `gm-player.sh vital wp -3`. Fights: see `gm-combat`.

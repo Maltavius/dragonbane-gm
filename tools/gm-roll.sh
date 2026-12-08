@@ -24,6 +24,8 @@
 #   gm-roll.sh wp -3                                    Spend or restore WP
 #   gm-roll.sh memento ["text"]                         No text removes it
 #   gm-roll.sh dead --member "<name>"                   A companion dies
+#   gm-roll.sh equip "<item>"                           Wield / wear; old armour is packed
+#   gm-roll.sh unequip "<item>" [--drop]                To the pack, or gone
 #
 # Secret roll:  gm-roll.sh secret <value> [1|-1]        1 boon, -1 bane
 #   Prints a random digit and a letter: A dragon, B success, C failure, D demon.

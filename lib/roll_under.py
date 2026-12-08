@@ -13,6 +13,7 @@ the book's own words come from the campaign's `terms` (terms.py).
 import argparse
 import contextlib
 import io
+import json
 import sys
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence
@@ -21,20 +22,26 @@ sys.path.insert(0, str(Path(__file__).parent))
 
 from cli_output import emit, emit_error, strip_json_flag, wants_json
 from dice import DiceRoller
-from game_core import (ROLL_UNDER_CONDITIONS, ROLL_UNDER_MODEL, condition_for,
-                       contest_winner, mark_boxes, marked_skills, push_check)
+from dragonbane_chargen import DATA_FILE
+from game_core import (ROLL_UNDER_CONDITIONS, ROLL_UNDER_MODEL, carry_load,
+                       condition_for, contest_winner, mark_boxes, marked_skills, push_check)
 from player_manager import PlayerManager
 from terms import ATTRIBUTE_IDS, COIN_IDS, Terms
 
 LAST_ROLL = "last-roll.json"
 MAX_SKILL = 18
+MAX_WEAPONS = 3
+# Gear table -> the sheet slot it fills; weapons are a list, the others one item.
+GEAR_SLOTS = {'weapons': 'weapons', 'armor': 'armor', 'helmets': 'helmet'}
 
 
 class RollUnder:
-    def __init__(self, world_state_dir: str = None, member: str = None):
+    def __init__(self, world_state_dir: str = None, member: str = None,
+                 data_file: Path = None):
         """`member` names a party companion whose own sheet is used instead of
         the PC's. Companions get marks, but cannot push or make death rolls here."""
         self.member = member
+        self.data_file = Path(data_file or DATA_FILE)
         self.players = PlayerManager(world_state_dir)
         self.kit = self.players.world_kit()
         if self.kit.resolution_model() != ROLL_UNDER_MODEL:
@@ -237,6 +244,116 @@ class RollUnder:
         """Set the memento, or remove it (no text)."""
         self._update_sheet(memento=text)
         return {'character': self._pc().get('name'), 'memento': text}
+
+    # --- worn and wielded gear ---
+    def equip(self, item: str) -> Dict[str, Any]:
+        """Take a weapon in hand, or put on armour or a helmet.
+
+        The stats come from the gear tables, or from `stowed` for a piece that
+        differed from them when it was put away. A packed line of that name is
+        used up; otherwise the item is new to the sheet. Armour and helmet being
+        replaced go to the pack. A fourth weapon is refused.
+        """
+        char = self._pc()
+        packed = list(char.get('equipment') or [])
+        stowed = dict(char.get('stowed') or {})
+        wanted = item.strip().casefold()
+        # Stored stats count only while the piece is still in the pack.
+        kept_name = next((k for k in stowed if k.casefold() == wanted and
+                          wanted in (str(x).casefold() for x in packed)), None)
+        if kept_name:
+            kept = stowed.pop(kept_name)
+            slot, name, row = kept['slot'], kept_name, kept['row']
+        else:
+            slot, name, row = self._gear(item)
+        line = next((x for x in packed
+                     if str(x).casefold() in (wanted, name.casefold())), None)
+        if line is not None:
+            packed.remove(line)
+        replaced = None
+        if slot == 'weapons':
+            held = list(char.get('weapons') or [])
+            if len(held) >= MAX_WEAPONS:
+                raise ValueError(f"{self.terms.ui('too_many_weapons')}: unequip one of "
+                                 f"{', '.join(w['name'] for w in held)} first")
+            worn = held + [{**row, 'name': name}]
+        else:
+            worn = {**row, 'name': name}
+            old = char.get(slot)
+            if old:
+                replaced = old.get('name') or self.terms.ui(slot)
+                packed.append(replaced)
+                self._stow(stowed, slot, replaced, old)
+        self._update_sheet(**{slot: worn, 'equipment': packed, 'stowed': stowed})
+        return self._gear_report(equipped=name, from_pack=line is not None,
+                                 packed=replaced)
+
+    def unequip(self, item: str, drop: bool = False) -> Dict[str, Any]:
+        """Put a wielded or worn item in the pack, or with `drop` take it off the
+        sheet (broken, lost, sold, given away)."""
+        char = self._pc()
+        wanted = item.strip().casefold()
+        held = list(char.get('weapons') or [])
+        index = next((i for i, w in enumerate(held)
+                      if str(w.get('name')).casefold() == wanted), None)
+        if index is not None:
+            slot, old = 'weapons', held.pop(index)
+            worn = held
+        else:
+            slot = next((s for s in ('armor', 'helmet') if char.get(s) and wanted in
+                         (str(char[s].get('name')).casefold(), s,
+                          self.terms.ui(s).casefold())), None)
+            if slot is None:
+                raise ValueError(f"'{item}' is neither wielded nor worn")
+            old, worn = char[slot], None
+        name = old.get('name') or self.terms.ui(slot)
+        packed = list(char.get('equipment') or [])
+        stowed = dict(char.get('stowed') or {})
+        if not drop:
+            packed.append(name)
+            self._stow(stowed, slot, name, old)
+        self._update_sheet(**{slot: worn, 'equipment': packed, 'stowed': stowed})
+        return self._gear_report(**({'dropped': name} if drop else {'packed': name}))
+
+    def _tables(self) -> Dict[str, Any]:
+        if not self.data_file.is_file():
+            raise ValueError(f"the gear tables are missing: {self.data_file}")
+        return json.loads(self.data_file.read_text(encoding="utf-8"))
+
+    def _gear(self, item: str):
+        """(sheet slot, name, stats) for an item by its own name or a listed alias."""
+        data = self._tables()
+        known = _lookup(data.get('aliases') or {}, item.strip()) or item.strip()
+        for table, slot in GEAR_SLOTS.items():
+            for name, row in (data.get(table) or {}).items():
+                # The sheet writes the row's own name, which may be shorter than the key.
+                if known.casefold() in (name.casefold(), str(row.get('name') or name).casefold()):
+                    return slot, row.get('name') or name, row
+        raise ValueError(f"'{item}' is not a weapon, armour or helmet in the gear tables")
+
+    def _stow(self, stowed: Dict[str, Any], slot: str, name: str,
+              row: Dict[str, Any]) -> None:
+        """Remember the stats of a packed piece the tables cannot give back."""
+        try:
+            table_row = self._gear(name)[2]
+        except ValueError:
+            table_row = None
+        bare = {k: v for k, v in row.items() if k != 'name'}
+        if table_row is None or bare != {k: v for k, v in table_row.items() if k != 'name'}:
+            stowed[name] = {'slot': slot, 'row': dict(row)}
+
+    def _gear_report(self, **changes) -> Dict[str, Any]:
+        char = self._pc()
+        load = carry_load(char, self.terms.item('backpack'), self.terms.item('ration'))
+        report = {'character': char.get('name'),
+                  **{k: v for k, v in changes.items() if v is not None},
+                  'weapons': ', '.join(w['name'] for w in char.get('weapons') or []) or None,
+                  'armor': (char.get('armor') or {}).get('name'),
+                  'helmet': (char.get('helmet') or {}).get('name'),
+                  'load': f"{load['used']}/{load['capacity']}"}
+        if load['overloaded']:
+            report['warning'] = self.terms.ui('overloaded')
+        return report
 
     def dead(self) -> Dict[str, Any]:
         """A companion dies and leaves the party. The sheet is kept."""
@@ -647,6 +764,10 @@ def main():
     sub.add_parser('wp', help='Spend or restore WP').add_argument('amount', type=int)
     sub.add_parser('memento', help='Set or remove the memento').add_argument('text', nargs='?')
     sub.add_parser('dead', help='A companion dies')
+    sub.add_parser('equip', help='Wield a weapon, wear armour or a helmet').add_argument('item')
+    unequip = sub.add_parser('unequip', help='Put a wielded or worn item in the pack')
+    unequip.add_argument('item')
+    unequip.add_argument('--drop', action='store_true', help='Gone: broken, lost or sold')
     hidden = sub.add_parser('secret', help='Secret roll, coded output')
     hidden.add_argument('value', type=int)
     hidden.add_argument('advantage', type=int, nargs='?', default=0,
@@ -661,7 +782,7 @@ def main():
                                         metavar='SKILL=RESULT')
 
     for name in ('check', 'opposed', 'death', 'mark', 'improve', 'session-end', 'teacher',
-                 'weakness', 'coin', 'wp', 'memento', 'dead'):
+                 'weakness', 'coin', 'wp', 'memento', 'dead', 'equip', 'unequip'):
         sub.choices[name].add_argument('--member', help='A party companion, not the PC')
 
     args = parser.parse_args(strip_json_flag(sys.argv[1:]))
@@ -673,6 +794,11 @@ def main():
         if args.action == 'secret':
             code = rolls.hidden(args.value, args.advantage)
             emit({'code': code}, code, json_mode)
+            return
+        if args.action in ('equip', 'unequip'):
+            result = (rolls.equip(args.item) if args.action == 'equip' else
+                      rolls.unequip(args.item, args.drop))
+            emit(result, " · ".join(f"{k}: {v or '—'}" for k, v in result.items()), json_mode)
             return
         if args.action in ('coin', 'wp', 'memento', 'dead'):
             result = (rolls.coin(args.kind, args.amount) if args.action == 'coin' else
