@@ -424,3 +424,90 @@ def test_attacks_can_be_borrowed(tmp_path, monkeypatch):
         combat.add_monster("Matron")
     combat.add_monster("Matron", attacks_from=monsters[0]["name"])
     assert combat.attack("Matron")["name"]
+
+
+# --- waiting and reactions --------------------------------------------------------
+
+def _three(tmp_path, monkeypatch, faces):
+    combat = _combat(tmp_path, monkeypatch)
+    combat.add_pc()
+    combat.add_enemy("Bandit", 5)
+    combat.add_enemy("Crook", 5)
+    faces.extend([1, 1, 1])            # cards 1, 2, 3 in the order added
+    combat.initiative()
+    return combat
+
+
+def _order(data):
+    return [(t['card'], t['names'][0]) for t in data['turns']]
+
+
+def test_waiting_swaps_places_with_someone_later(tmp_path, monkeypatch, faces):
+    combat = _three(tmp_path, monkeypatch, faces)
+    data = combat.wait("crook")
+    assert _order(data) == [(1, "Crook"), (2, "Bandit"), (3, "Pip Larkspur")]
+    # The one brought forward may wait too, but not with someone who has waited.
+    with pytest.raises(ValueError, match="has waited"):
+        combat.wait("Pip Larkspur")
+    assert _order(combat.wait("Bandit"))[0] == (1, "Bandit")
+
+
+def test_no_swap_with_a_used_turn(tmp_path, monkeypatch, faces):
+    combat = _three(tmp_path, monkeypatch, faces)
+    combat.react("Bandit")
+    with pytest.raises(ValueError, match="no turn left"):
+        combat.wait("Bandit")
+    data = combat.next_turn()          # the used turn is passed over
+    assert data['turns'][data['turn_index']]['names'] == ["Crook"]
+    with pytest.raises(ValueError, match="no turn left"):
+        combat.wait("Pip Larkspur")    # theirs is over
+    with pytest.raises(ValueError, match="Crook's turn"):
+        combat.react("Crook")
+
+
+def test_a_monster_never_waits_and_its_card_is_chosen(tmp_path, monkeypatch, faces):
+    combat = _combat(tmp_path, monkeypatch)
+    combat.add_pc()
+    combat.add_monster("Testbeast")
+    faces.extend([1, 1, 1])
+    combat.initiative()
+    with pytest.raises(ValueError, match="--card 2, 3"):
+        combat.wait("Testbeast")
+    data = combat.wait("Testbeast", card=3)
+    assert [(t['card'], t['names'][0]) for t in data['turns']] == [
+        (1, "Testbeast"), (2, "Testbeast"), (3, "Pip Larkspur")]
+    with pytest.raises(ValueError, match="never waits"):
+        combat.wait("Pip Larkspur")
+
+
+def test_a_kept_card_is_paid_for_and_survives_the_new_draw(tmp_path, monkeypatch, faces):
+    combat = _three(tmp_path, monkeypatch, faces)      # Pip 1, Bandit 2, Crook 3
+    sheet = combat._sheet()
+    combat.json_ops.save_json('character.json', {**sheet, "wp": {"current": 1, "max": 4}})
+    combat.wait("Crook")                               # Pip now holds card 3
+    assert combat.keep("Pip Larkspur") == {"name": "Pip Larkspur", "card": 3, "wp": "0/4"}
+    with pytest.raises(ValueError, match="already keeping"):
+        combat.keep("Pip Larkspur")
+    faces.extend([1, 1])
+    combat.initiative({"Pip Larkspur": [3]})           # a redraw in the same round
+    assert combat._load()['keep']['cards'] == {"Pip Larkspur": 3}
+    faces.extend([1, 1])                               # only the other two draw
+    for _ in range(3):
+        data = combat.next_turn()
+    assert data['round'] == 2 and 'keep' not in data
+    assert {t['names'][0]: t['card'] for t in data['turns']}["Pip Larkspur"] == 3
+    with pytest.raises(ValueError, match="no WP left"):
+        combat.keep("Pip Larkspur")
+
+
+def test_a_kept_card_is_not_drawn_by_anyone_else(tmp_path, monkeypatch, faces):
+    combat = _three(tmp_path, monkeypatch, faces)
+    sheet = combat._sheet()
+    combat.json_ops.save_json('character.json', {**sheet, "wp": {"current": 2, "max": 4}})
+    combat.keep("Bandit")                              # no sheet: nothing to pay
+    for _ in range(2):
+        combat.next_turn()
+    faces.extend([2, 1])                               # the others draw from what is left
+    data = combat.next_turn()
+    cards = {t['names'][0]: t['card'] for t in data['turns']}
+    assert cards["Bandit"] == 2 and cards["Pip Larkspur"] == 3 and cards["Crook"] == 1

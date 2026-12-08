@@ -138,7 +138,9 @@ questions, as `gm-skills` describes. A hero ability at 18 is announced, not adde
 
 `combat_manager.py` hands over to `lib/dragonbane_combat.py` when the kit is `d20-roll-under`.
 Initiative is cards 1-10 redrawn each round, one per point of ferocity for a monster, one
-shared per `--group`. Monster attacks come from the D6 table, hit automatically and never
+shared per `--group`. `wait` swaps the current turn with a later one, and `react` marks a
+coming turn as used by a parry or dodge; `keep` pays 1 WP to hold a card into the next
+round, declared before it is drawn. Monster attacks come from the D6 table, hit automatically and never
 repeat the previous one. The PC's HP stays on the sheet. Damage dice, damage bonus, armour
 and weapon breakage are not computed.
 
@@ -187,8 +189,11 @@ mishap table from `spells.json` on a demon.
 
 ## Travel and survival
 
-`gm-time.sh travel|eat|cold|warm|expose|sickness|light|douse|flicker`
-(`lib/dragonbane_survival.py`) keeps marching shifts, food, cold, disease and light sources.
+`gm-time.sh travel|eat|cold|warm|expose|sickness|poison|light|douse|flicker` and
+`hunt|catch|fish|gather|cook`
+(`lib/dragonbane_survival.py`) keeps marching shifts and loads, food and raw food, cold,
+disease, poison and light sources. The book's animal and encounter tables are not in the code:
+only their die is rolled.
 What stops healing sits on the sheet in `afflictions` and the rests respect it; a new day
 asks who ate, and lit sources roll each stretch. Skill names are given on the command line.
 `gm-roll.sh aid` is first aid: a bandage per try, a bane without.

@@ -3,7 +3,9 @@
 Dragonbane combat on top of the persisted combat state.
 
 Initiative is a deck of cards 1-10, redrawn every round, lowest first. A monster
-draws one card per point of ferocity. Monster attacks come from its D6 table,
+draws one card per point of ferocity. On their turn a character or NPC may wait:
+swap cards with a later one. The heroic ability that keeps a card costs WP and is
+declared before the next draw. A reaction uses up a turn still to come. Monster attacks come from its D6 table,
 hit automatically and never repeat twice in a row. The PC's HP stays on the
 character sheet; combat state only points at it.
 """
@@ -16,20 +18,24 @@ sys.path.insert(0, str(Path(__file__).parent))
 
 from combat_manager import CombatManager
 from dice import DiceRoller
+from roll_under import RollUnder
 from world_kit import WorldKit
 
 CARDS = range(1, 11)
+KEEP_WP = 1
 _roller = DiceRoller()
 
 
 class DragonbaneCombat(CombatManager):
     def __init__(self, world_state_dir: str = None):
         super().__init__(world_state_dir)
+        self.world_state_dir = world_state_dir
         self.terms = WorldKit(world_state_dir).terms()
 
     def start(self) -> Dict[str, Any]:
         data = super().start()
         data['turns'] = []
+        data.pop('keep', None)
         self._save(data)
         return data
 
@@ -137,7 +143,14 @@ class DragonbaneCombat(CombatManager):
                              f"let identical NPCs share a card with --group")
 
         deck, drawn = list(CARDS), {}
-        for name, cards in (chosen or {}).items():
+        # A card kept from last round counts only once a new round has begun.
+        kept, wanted = data.get('keep') or {}, dict(chosen or {})
+        if kept and data.get('round', 1) > kept['round']:
+            for name, card in data.pop('keep')['cards'].items():
+                unit = next((u for k, u in units.items() if name in u['names']), None)
+                if unit and not any(n in wanted for n in unit['names']):
+                    wanted[name] = [card]
+        for name, cards in wanted.items():
             key = next((k for k, u in units.items() if name.casefold() in
                         [k.casefold()] + [n.casefold() for n in u['names']]), None)
             if key is None:
@@ -173,10 +186,103 @@ class DragonbaneCombat(CombatManager):
                 data['round'] = data.get('round', 1) + 1
                 self._save(data)
                 return self.initiative()
-            if any(self._standing(self._find(data, n)) for n in data['turns'][index]['names']):
+            turn = data['turns'][index]
+            if any(self._standing(self._find(data, n)) and n not in turn.get('acted', [])
+                   for n in turn['names']):
                 data['turn_index'] = index
                 self._save(data)
                 return data
+
+    def _later_turn(self, data: Dict[str, Any], name: str,
+                    card: int = None) -> int:
+        """The index of `name`'s turn after the current one; a monster with several
+        needs `card`."""
+        if not data.get('turns'):
+            raise ValueError("draw initiative first")
+        found = self._find(data, name)
+        if found is None:
+            raise ValueError(f"'{name}' is not in the fight")
+        name = found['name']
+        now = data['turn_index']
+        if name in data['turns'][now]['names'] and card in (None, data['turns'][now]['card']):
+            raise ValueError(f"it is {name}'s turn")
+        later = [i for i, turn in enumerate(data['turns'])
+                 if i > now and name in turn['names'] and name not in turn.get('acted', [])
+                 and card in (None, turn['card'])]
+        if not later:
+            raise ValueError(f"{name} has no turn left this round"
+                             + (f" with card {card}" if card else ""))
+        if len(later) > 1:
+            cards = ', '.join(str(data['turns'][i]['card']) for i in later)
+            raise ValueError(f"{name} has several turns left - choose --card {cards}")
+        return later[0]
+
+    def wait(self, name: str, card: int = None) -> Dict[str, Any]:
+        """Whoever has the turn swaps cards, and so places, with `name`, who acts
+        later and cannot refuse. For the start of a turn, before anything is done."""
+        data = self._load()
+        other = self._later_turn(data, name, card)
+        now = data['turn_index']
+        mine, theirs = data['turns'][now], data['turns'][other]
+        if any((self._find(data, n) or {}).get('monster') for n in mine['names']):
+            raise ValueError("a monster never waits")
+        if mine.get('waited'):
+            raise ValueError("they have already waited this round")
+        if theirs.get('waited'):
+            raise ValueError(f"{name} has waited this round and cannot be swapped with")
+        if theirs.get('acted'):
+            raise ValueError(f"{name}'s turn has already been used")
+        if not any(self._standing(self._find(data, n)) for n in theirs['names']):
+            raise ValueError(f"{name} is down")
+        mine['waited'] = True
+        mine['card'], theirs['card'] = theirs['card'], mine['card']
+        data['turns'][now], data['turns'][other] = theirs, mine
+        self._save(data)
+        return data
+
+    def react(self, name: str, card: int = None) -> Dict[str, Any]:
+        """A reaction (parry, dodge) uses up `name`'s turn still to come."""
+        data = self._load()
+        turn = data['turns'][self._later_turn(data, name, card)]
+        turn.setdefault('acted', []).append(self._find(data, name)['name'])
+        self._save(data)
+        return data
+
+    def keep(self, name: str) -> Dict[str, Any]:
+        """Keep the card now held instead of drawing one next round (the heroic
+        ability). Declared before the new cards are drawn; the WP is paid at once."""
+        data = self._load()
+        if not data.get('turns'):
+            raise ValueError("there is no card to keep until initiative is drawn")
+        found = self._find(data, name)
+        if found is None:
+            raise ValueError(f"'{name}' is not in the fight")
+        if found.get('monster'):
+            raise ValueError("a monster has no heroic abilities")
+        name = found['name']
+        card = next(t['card'] for t in data['turns'] if name in t['names'])
+        kept = data.get('keep') or {'round': data.get('round', 1), 'cards': {}}
+        if name in kept['cards']:
+            raise ValueError(f"{name} is already keeping card {card}")
+        paid = self._pay(name, found.get('side') == 'pc')
+        kept['cards'][name] = card
+        data['keep'] = kept
+        self._save(data)
+        return {'name': name, 'card': card, 'wp': paid}
+
+    def _pay(self, name: str, pc: bool) -> Optional[str]:
+        """Take the WP from the sheet; None for an NPC without one (the GM counts)."""
+        if not pc:
+            npc = (self.json_ops.load_json('npcs.json') or {}).get(name) or {}
+            if not (npc.get('is_party_member') and npc.get('character_sheet')):
+                return None
+        sheet = RollUnder(self.world_state_dir, member=None if pc else name)
+        wp = sheet._pc().get('wp') or {}
+        if wp.get('current', 0) < KEEP_WP:
+            raise ValueError(f"{name} has no {self.terms.ui('wp')} left for it")
+        left = wp['current'] - KEEP_WP
+        sheet._update_sheet(wp={**wp, 'current': left})
+        return f"{left}/{wp.get('max')}"
 
     # --- monster attacks ---
     def attack(self, name: str, choose: int = None) -> Dict[str, Any]:
@@ -219,7 +325,12 @@ class DragonbaneCombat(CombatManager):
         lines = [f"⚔ {self.terms.ui('combat', round=data.get('round', 1))}"]
         for i, turn in enumerate(data.get('turns') or []):
             marker = '>' if i == data.get('turn_index', 0) else ' '
-            lines.append(f"{marker} {turn['card']:>2}  {', '.join(turn['names'])}")
+            names = ', '.join(f"{n} ✓" if n in turn.get('acted', []) else n
+                              for n in turn['names'])
+            mark = ' ⇄' if turn.get('waited') else ''
+            if any(n in (data.get('keep') or {}).get('cards', {}) for n in turn['names']):
+                mark += ' ↻'
+            lines.append(f"{marker} {turn['card']:>2}  {names}{mark}")
         for c in data['combatants']:
             if c.get('side') == 'pc':
                 sheet = self._sheet()
@@ -268,6 +379,11 @@ def main(argv: List[str], json_mode: bool) -> None:
     p = sub.add_parser('initiative')
     p.add_argument('--card', action='append', default=[], metavar='NAME=N',
                    help='Fix a card (surprise attack, failed ambush)')
+    for name, text in (('wait', 'Swap cards: whoever has the turn takes this one\'s place'),
+                       ('react', 'A parry or dodge uses up this one\'s coming turn')):
+        p = sub.add_parser(name, help=text); p.add_argument('name')
+        p.add_argument('--card', type=int, help='Which turn, for a monster with several')
+    sub.add_parser('keep', help='Keep this card next round, for 1 WP').add_argument('name')
     p = sub.add_parser('attack'); p.add_argument('name')
     p.add_argument('--attack', type=int, help='Choose 1-6 instead of rolling')
     p = sub.add_parser('hp'); p.add_argument('name'); p.add_argument('delta', type=int)
@@ -294,6 +410,12 @@ def main(argv: List[str], json_mode: bool) -> None:
             out = m.initiative(_chosen(args.card))
         elif args.action == 'next-turn':
             out = m.next_turn()
+        elif args.action == 'wait':
+            out = m.wait(args.name, args.card)
+        elif args.action == 'react':
+            out = m.react(args.name, args.card)
+        elif args.action == 'keep':
+            out = m.keep(args.name)
         elif args.action == 'attack':
             out = m.attack(args.name, args.attack)
         elif args.action == 'hp':
@@ -314,6 +436,9 @@ def main(argv: List[str], json_mode: bool) -> None:
                else m.terms.ui('chosen', number=out['d6']))
         print(f"⚔ {out['monster']} ({how}) {out['name']}\n{out['text']}\n"
               f"{m.terms.ui('auto_hit')}")
+    elif args.action == 'keep':
+        paid = f" · {m.terms.ui('wp')} {out['wp']}" if out['wp'] else ""
+        print(f"↻ {out['name']}: {out['card']}{paid}")
     elif args.action == 'end':
         print(json.dumps(out, indent=2, ensure_ascii=False))
     else:

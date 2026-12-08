@@ -14,6 +14,9 @@
 #   gm-combat.sh add-enemy "Bandit" 12 [--group bandits] [--ally]
 #   gm-combat.sh add-monster <name> [--label "..."] [--ferocity N] [--hp N] [--attacks-from <monster>]
 #   gm-combat.sh initiative [--card "Name=1"]    # cards 1-10, redrawn each round
+#   gm-combat.sh wait <name> [--card N]          # whoever has the turn swaps places with <name>
+#   gm-combat.sh react <name> [--card N]         # a parry or dodge uses up <name>'s coming turn
+#   gm-combat.sh keep <name>                     # keep this card next round (1 WP), before it is drawn
 #   gm-combat.sh attack <name> [--attack 3]        # monster attack, hits automatically
 #   gm-combat.sh hp | condition | next-turn | header | end
 #
