@@ -27,6 +27,8 @@ from world_kit import WorldKit
 FOOTER_TOP = 735
 TITLE_SIZE = 20
 GUTTER = 12            # a wider gap in a line is the space between the columns
+BANNER_SIZE = 9.8      # the heading of a boxed stat block is this large
+NAME_LENGTH = 40       # an attack's name, up to its '!'
 
 
 class Line(NamedTuple):
@@ -91,6 +93,24 @@ def printed_numbers(path: str, pages) -> Dict[int, int]:
                       if w["top"] >= FOOTER_TOP and w["text"].isdigit()]
             if footer:
                 found[number] = int(footer[-1])
+    return found
+
+
+def footers(path: str, pages) -> Dict[int, str]:
+    """PDF page -> its footer line in capitals, the chapter. Other lines down there
+    (a shop's watermark with the buyer's name, say) are never taken."""
+    import pdfplumber
+
+    found: Dict[int, str] = {}
+    with pdfplumber.open(path) as pdf:
+        for number in sorted(set(pages)):
+            # A full-page box hides the footer: the pages just before share the chapter.
+            for page in range(number, max(number - 4, 0), -1):
+                lines = [l["text"] for l in pdf.pages[page - 1].extract_text_lines()
+                         if l["top"] >= FOOTER_TOP]
+                found[number] = next((t for t in lines if t.isupper()), None)
+                if found[number]:
+                    break
     return found
 
 
@@ -169,7 +189,7 @@ def _ability(lines: List[Line], start: int, name: str, kind: str, body_font: str
 # ---------------------------------------------------------------- monsters
 
 # One face, or a range of them ("3–4") that share an attack.
-ATTACK_ROW = re.compile(r"^([1-6])(?:\s*[–-]\s*([1-6]))?\s+(\S.*)$")
+ATTACK_ROW = re.compile(r"^([1-9]|1[0-2])(?:\s*[–-]\s*([1-9]|1[0-2]))?\s+(\S.*)$")
 
 
 def parse_monsters(lines: List[Line], layout: Dict[str, Any], whole: List[Line] = ()):
@@ -214,15 +234,71 @@ def parse_monsters(lines: List[Line], layout: Dict[str, Any], whole: List[Line] 
     for b, block in enumerate(blocks):
         page = block["page"]
         name_page = max((p for p in titles if p <= page and page - p <= 2), default=None)
-        if name_page is None or b not in pairs:
-            problems.append({"page": page, "problem": "no name" if name_page is None
-                             else "no attack table"})
+        banner = block.pop("banner", None)
+        top, column = block.pop("top"), block.pop("column")
+        intro = block.pop("intro")
+        centred = _centred_banner(whole, layout, page, top)
+        if centred:
+            banner = centred.text
+            beside = _beside(lines, layout, page, centred.top, top) if column == 0 else ""
+            block["abilities"] = " ".join(x for x in (block["abilities"], beside) if x)
+        if banner and name_page != page:
+            name_page = None
+        borrows = b not in pairs and banner and name_page is None
+        if (name_page is None and not banner) or (b not in pairs and not borrows):
+            problems.append({"page": page, "problem": "no attack table" if b not in pairs
+                             else "no name"})
             continue
-        monsters.append({"name": titles[name_page].title(), **block,
-                         "attacks": tables[pairs[b]]["attacks"]})
+        # Without a page title the box's own heading names it. Such a stat block
+        # belongs to that place only, not to the creature in general.
+        local = name_page is None
+        if local and intro:
+            block["description"] = intro
+        monsters.append({"name": (banner if local else titles[name_page]).title(), **block,
+                         "attacks": tables[pairs[b]]["attacks"] if b in pairs else [],
+                         **({"local": True} if local else {})})
     problems += [{"page": table["page"], "problem": "attack table without stat block"}
                  for t, table in enumerate(tables) if t not in pairs.values()]
     return monsters, problems
+
+
+def _centred_banner(whole, layout: Dict[str, Any], page: int, below: float):
+    """The heading of a box as wide as the page, above the stat block at `below`."""
+    found = [l for l in whole
+             if l.page == page and l.wide and l.top < below and l.size >= BANNER_SIZE
+             and layout["fonts"]["heading"] in l.font and "Bold" in l.font and l.text.isupper()]
+    return found[-1] if found else None
+
+
+def _beside(lines, layout: Dict[str, Any], page: int, start: float, block_top: float) -> str:
+    """In a page-wide box: the right column's text next to the stat block, which
+    ends where the attack table's banner begins."""
+    fonts = layout["fonts"]
+    # Down to the attack table's heading, however long the column is.
+    end = min((l.top for l in lines if l.page == page and l.top > block_top
+               and TABLE_HEAD.match(l.text) and l.text.isupper()), default=block_top + 80)
+    right = []
+    for l in lines:
+        if l.page != page or l.column != 1 or not start < l.top < end:
+            continue
+        if fonts["heading"] not in l.font or l.size >= BANNER_SIZE or l.size < 7 or l.text.isupper():
+            continue
+        if ATTACK_ROW.match(l.text) or (right and l.top - right[-1].top > 20):
+            break
+        right.append(l)
+    return _join([l.text for l in right])
+
+
+def _intro(before, layout: Dict[str, Any], block: Line) -> str:
+    """The text of a box between its heading and its stat block."""
+    fonts, found, top = layout["fonts"], [], block.top
+    for l in reversed(before):
+        if (l.page, l.column) != (block.page, block.column) or top - l.top > 30 \
+                or fonts["heading"] not in l.font or l.size >= BANNER_SIZE:
+            break
+        found.append(l.text)
+        top = l.top
+    return _join(found[::-1])
 
 
 def _join_title(before: str, text: str) -> str:
@@ -233,10 +309,13 @@ def _join_title(before: str, text: str) -> str:
 def _stat_blocks(lines: List[Line], layout: Dict[str, Any]) -> List[Dict[str, Any]]:
     fonts = layout["fonts"]
     # The words are plain text in the profile, never patterns.
-    word = {k: re.escape(layout[k]) for k in ("ferocity", "size", "movement", "armor", "hp")}
+    word = {k: re.escape(layout[k]) for k in ("size", "movement", "armor", "hp")}
+    # Boxed stat blocks may abbreviate the ferocity word (`layout.ferocity_short`).
+    names = [layout["ferocity"], layout.get("ferocity_short")]
+    ferocity = "|".join(re.escape(n) for n in names if n)
     blocks = []
     for i, line in enumerate(lines):
-        if f"{layout['ferocity']}:" not in line.text or line.column < 0:
+        if line.column < 0 or not any(n and f"{n}:" in line.text for n in names):
             continue
         box, previous = [], line
         for other in lines[i:]:
@@ -250,7 +329,8 @@ def _stat_blocks(lines: List[Line], layout: Dict[str, Any]) -> List[Dict[str, An
             previous = other
         text = " ".join(l.text for l in box)
         values = {
-            "ferocity": re.search(rf"{word['ferocity']}:\s*(\d+)", text),
+            "ferocity": re.search(rf"(?:{ferocity}):\s*(.+?)\s*"
+                                  rf"(?={word['size']}:|{word['movement']}\w*:|{word['hp']}:|$)", text),
             "size": re.search(rf"{word['size']}:\s*(\S+)", text),
             # The movement heading may be abbreviated: `movement` is its start.
             "movement": re.search(rf"{word['movement']}\w*:\s*(.+?)\s*"
@@ -261,32 +341,52 @@ def _stat_blocks(lines: List[Line], layout: Dict[str, Any]) -> List[Dict[str, An
         if not (values["ferocity"] and values["hp"]):
             continue
         block = {k: (m.group(1) if m else None) for k, m in values.items()}
-        block["ferocity"] = int(block["ferocity"])
+        if block["ferocity"].isdigit():
+            block["ferocity"] = int(block["ferocity"])
+        else:
+            # A rule such as "one less than the characters": the GM sets the number.
+            block["ferocity_note"], block["ferocity"] = block["ferocity"], 1
         block["hp"] = int(block["hp"])
         armor = block["armor"] or ""
         block["armor"] = int(armor) if armor.isdigit() else (None if armor in ("—", "–", "") else armor)
         after = next((n for n, l in enumerate(box) if f"{layout['hp']}:" in l.text),
                      len(box) - 1)
-        block["abilities"] = _join([l.text for l in box[after + 1:]])
-        block["page"] = line.page
+        extra = []
+        for l in box[after + 1:]:
+            # The attack table's banner and heading are not abilities.
+            if l.text.isupper():
+                break
+            extra.append(l.text)
+        block["abilities"] = _join(extra)
+        block["page"], block["top"], block["column"] = line.page, line.top, line.column
+        block["intro"] = _intro(lines[:i], layout, line)
+        block["banner"] = next(
+            (l.text for l in reversed(lines[:i])
+             if (l.page, l.column) == (line.page, line.column)
+             and fonts["heading"] in l.font and "Bold" in l.font
+             and l.size >= BANNER_SIZE and ":" not in l.text and l.text.isupper()), None)
         blocks.append(block)
     return blocks
 
 
+TABLE_HEAD = re.compile(r"^[TD](4|6|8|10|12)\b")
+
+
 def _attack_tables(lines: List[Line], layout: Dict[str, Any]) -> List[Dict[str, Any]]:
-    """Runs of rows covering 1..6 whose first row names an attack with '!'.
+    """Runs of rows covering 1..6 (or the die in the table's heading) whose first row names an attack with '!'.
     A row indented under another row (a table inside an attack) is its text."""
     emphasis = layout["fonts"]["emphasis"]
-    tables, rows, number_x, column = [], [], 0.0, 0
+    tables, rows, number_x, column, sides = [], [], 0.0, 0, 6
 
     def faces() -> int:
         return rows[-1]["faces"][-1] if rows else 0
 
     def close():
         nonlocal rows
-        # Event tables use ranges too: with ranges, every row must name an attack.
-        named = rows if any(len(row["faces"]) > 1 for row in rows) else rows[:1]
-        if faces() == 6 and all("!" in _join(row["text"]) for row in named):
+        # Event tables are numbered too. An attack table names its attacks with
+        # '!' from the first row on, with at most one row that does not.
+        named = [0 <= _join(row["text"]).find("!") <= NAME_LENGTH for row in rows]
+        if len(rows) > 1 and faces() == sides and named[0] and named.count(False) <= 1:
             attacks = []
             for row in rows:
                 text = _join(row["text"])
@@ -300,6 +400,11 @@ def _attack_tables(lines: List[Line], layout: Dict[str, Any]) -> List[Dict[str, 
 
     for line in lines:
         if line.column < 0 or layout["fonts"]["heading"] not in line.font:
+            continue
+        head = TABLE_HEAD.match(line.text)
+        if head and "Bold" in line.font and line.text.isupper():
+            close()
+            sides = int(head.group(1))
             continue
         row = ATTACK_ROW.match(line.text)
         if rows and (line.page, line.column) == (rows[-1]["page"], column) \
@@ -606,8 +711,11 @@ def write(kind: str, pdfs: List[str], world_state_dir: str = None) -> Dict[str, 
             entries, problems = parse_abilities(lines, layout), []
         numbers = printed_numbers(pdf, [p["page"] for p in problems])
         problems = [{**p, "printed": numbers.get(p["page"])} for p in problems]
+        chapters = footers(pdf, [e["page"] for e in entries if e.get("local")])
         for entry in entries:
             entry["source"] = Path(pdf).name
+            if entry.get("local"):
+                entry["chapter"] = chapters.get(entry["page"])
         parsed.append(entries)
         report.append({"source": Path(pdf).name, "count": len(entries), "problems": problems})
     merged = merge_by_name(parsed)

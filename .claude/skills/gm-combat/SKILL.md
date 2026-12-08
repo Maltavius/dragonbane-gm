@@ -23,7 +23,10 @@ Sprint (double movement) · melee attack (2 m, long weapons 4 m) · ranged attac
 
 ## Monsters are not NPCs
 Animals and humanoids roll to hit like the PC. A **monster** does not:
-- `gm-combat.sh attack <name>` rolls its D6 table (or `--attack N` to choose). It hits automatically and never repeats the previous attack. Apply the text.
+- Some stat blocks give ferocity as a rule (shown as a note in the fight): work out the number and pass `add-monster <name> --ferocity N`.
+- A boxed stat block without its own table says in its `description` whose attacks it uses: `add-monster <name> --attacks-from <monster>`; apply any extra damage the description gives.
+- A stat block named after a box in an adventure (`local` and `chapter` in `monsters.json`) is for that place only; elsewhere use the general creature.
+- `gm-combat.sh attack <name>` rolls its attack table, on the table's own die (or `--attack N` to choose). It hits automatically and never repeats the previous attack. Apply the text.
 - It can usually be dodged but not parried, unless the attack says otherwise.
 - One turn per point of ferocity, each with an action and a movement (movement may be split around the attack). Monsters never wait.
 - Size: small blocks nothing · normal 2×2 m · large 4×4 m · huge 8×8 m · swarm blocks nothing.

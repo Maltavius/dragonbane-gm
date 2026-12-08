@@ -73,7 +73,7 @@ class DragonbaneCombat(CombatManager):
             'hp_current': int(hp), 'hp_max': int(hp), 'conditions': []})
 
     def add_monster(self, name: str, label: str = None, ferocity: int = None,
-                    hp: int = None) -> Dict[str, Any]:
+                    hp: int = None, attacks_from: str = None) -> Dict[str, Any]:
         """A monster from monsters.json. `ferocity` and `hp` change this
         encounter only."""
         wanted = ''.join(name.split()).casefold()
@@ -82,6 +82,17 @@ class DragonbaneCombat(CombatManager):
         if entry is None:
             raise ValueError(f"no monster '{name}' in monsters.json - read the books in "
                              f"with `gm-extract.sh write-monsters <pdf>`")
+        if attacks_from:
+            other = ''.join(attacks_from.split()).casefold()
+            source = next((m for m in self.json_ops.load_json('monsters.json') or []
+                           if ''.join(m['name'].split()).casefold() == other
+                           and m.get('attacks')), None)
+            if source is None:
+                raise ValueError(f"no attack table to borrow from '{attacks_from}'")
+            entry = {**entry, 'attacks': source['attacks']}
+        elif not entry.get('attacks'):
+            raise ValueError(f"{entry['name']} has no attack table of its own - see its "
+                             f"description in monsters.json and add --attacks-from <monster>")
         data = self._active()
         points = hp if hp is not None else entry['hp']
         return self._append(data, {
@@ -90,7 +101,10 @@ class DragonbaneCombat(CombatManager):
             'ferocity': ferocity or entry['ferocity'],
             'conditions': [], 'last_attack': None,
             **{k: entry.get(k) for k in ('size', 'movement', 'armor',
-                                         'abilities', 'attacks')}})
+                                         'abilities', 'attacks')},
+            # The book's rule for the ferocity, when it is not a plain number.
+            **({'ferocity_note': entry['ferocity_note']}
+               if entry.get('ferocity_note') and not ferocity else {})})
 
     def modify_hp(self, name: str, delta: int):
         data = self._load()
@@ -166,7 +180,8 @@ class DragonbaneCombat(CombatManager):
 
     # --- monster attacks ---
     def attack(self, name: str, choose: int = None) -> Dict[str, Any]:
-        """The monster's next attack: rolled on D6, or `choose`n. No roll to hit."""
+        """The monster's next attack: rolled on its table's die, or `choose`n.
+        No roll to hit."""
         data = self._load()
         c = self._find(data, name)
         if c is None or not c.get('attacks'):
@@ -174,6 +189,7 @@ class DragonbaneCombat(CombatManager):
         if not self._standing(c):
             raise ValueError(f"{c['name']} is down")
         by_face = {a['d6']: a for a in c['attacks']}
+        sides = max(by_face)
 
         def repeats(face):
             # Several faces may share one attack, so compare the attack itself.
@@ -182,15 +198,15 @@ class DragonbaneCombat(CombatManager):
                 (by_face[face]['name'], by_face[face]['text']) == (last['name'], last['text'])
 
         if choose is not None:
-            if choose not in range(1, 7):
-                raise ValueError("choose an attack from 1 to 6")
+            if choose not in by_face:
+                raise ValueError(f"choose an attack from 1 to {sides}")
             if repeats(choose):
                 raise ValueError("a monster never repeats an attack twice in a row")
             rolled, number = None, choose
         else:
-            rolled = number = _roller.roll('1d6')['total']
+            rolled = number = _roller.roll(f'1d{sides}')['total']
             while repeats(number):
-                number = number % 6 + 1
+                number = number % sides + 1
         c['last_attack'] = number
         self._save(data)
         found = by_face[number]
@@ -216,6 +232,8 @@ class DragonbaneCombat(CombatManager):
                 extra = (f", {self.terms.ui('ferocity')} {c['ferocity']}, {c.get('size')}, "
                          f"{self.terms.ui('movement')} {c.get('movement')}, "
                          f"{self.terms.ui('armor')} {c.get('armor') or '—'}")
+                if c.get('ferocity_note'):
+                    extra += f" · {c['ferocity_note']} (--ferocity)"
             marks = f" [{', '.join(conditions)}]" if conditions else ""
             down = '' if (c.get('side') == 'pc' or c['hp_current'] > 0) else ' 💀'
             lines.append(f"  {c['name']}: {points} {self.terms.ui('hp')}{extra}{marks}{down}")
@@ -245,6 +263,7 @@ def main(argv: List[str], json_mode: bool) -> None:
     p.add_argument('--group', help='NPCs in one group share an initiative card')
     p.add_argument('--ally', action='store_true')
     p = sub.add_parser('add-monster'); p.add_argument('name'); p.add_argument('--label')
+    p.add_argument('--attacks-from', help='Use another monster\'s attack table')
     p.add_argument('--ferocity', type=int); p.add_argument('--hp', type=int)
     p = sub.add_parser('initiative')
     p.add_argument('--card', action='append', default=[], metavar='NAME=N',
@@ -269,7 +288,8 @@ def main(argv: List[str], json_mode: bool) -> None:
             out = m.add_enemy(args.name, args.hp, args.group,
                               'ally' if args.ally else 'enemy')
         elif args.action == 'add-monster':
-            out = m.add_monster(args.name, args.label, args.ferocity, args.hp)
+            out = m.add_monster(args.name, args.label, args.ferocity, args.hp,
+                                args.attacks_from)
         elif args.action == 'initiative':
             out = m.initiative(_chosen(args.card))
         elif args.action == 'next-turn':

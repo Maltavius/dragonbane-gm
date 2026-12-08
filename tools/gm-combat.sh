@@ -12,7 +12,7 @@
 # A d20-roll-under campaign (Dragonbane) uses cards and monster tables:
 #   gm-combat.sh add-pc
 #   gm-combat.sh add-enemy "Bandit" 12 [--group bandits] [--ally]
-#   gm-combat.sh add-monster <name> [--label "..."] [--ferocity N] [--hp N]
+#   gm-combat.sh add-monster <name> [--label "..."] [--ferocity N] [--hp N] [--attacks-from <monster>]
 #   gm-combat.sh initiative [--card "Name=1"]    # cards 1-10, redrawn each round
 #   gm-combat.sh attack <name> [--attack 3]        # monster attack, hits automatically
 #   gm-combat.sh hp | condition | next-turn | header | end

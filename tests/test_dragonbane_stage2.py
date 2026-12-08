@@ -307,3 +307,74 @@ def test_unread_pages_are_named_by_the_printed_number():
     assert books.page_list([{"page": 101, "printed": 99, "problem": "no name"},
                             {"page": 2, "printed": None, "problem": "no name"}]) == (
         "p.99 [pdf 101] (no name), pdf page 2 (no name)")
+
+
+def test_a_boxed_monster_without_a_page_title_is_local():
+    lines = [books.Line(1, 0, 400, 100, 10.0, "Hideout-Bold", "THE HOUNDS")]
+    lines += _monster_page(1, "X")[1:]
+    monsters, problems = books.parse_monsters(lines, LAYOUT)
+    assert problems == [] and (monsters[0]["name"], monsters[0]["local"]) == ("The Hounds", True)
+
+
+def test_a_wide_box_with_a_ferocity_rule_and_text_beside_it():
+    layout = {**LAYOUT, "ferocity_short": "Fer"}
+    lines = [_line("Fer: one per hero (min. 1) Size: Large", "Hideout-Bold", 0, 1, 500, 85),
+             _line("Movement: 12 Armor: 6 HP: 48", "Hideout-Bold", 0, 1, 515, 85),
+             books.Line(1, 1, 495, 450, 9.0, "Hideout-Bold", "Fear: of hens.")]
+    lines += [_line(f"{n} Hit {n}! Text.", "Hideout-Regular", 0, 1, 600 + n * 12) for n in range(1, 7)]
+    whole = [books.Line(1, 0, 460, 300, 10.0, "Hideout-Bold", "THE ROOSTER", True)]
+    monsters, problems = books.parse_monsters(lines, layout, whole)
+    m = monsters[0]
+    assert problems == [] and (m["name"], m["hp"], m["ferocity"]) == ("The Rooster", 48, 1)
+    assert m["ferocity_note"] == "one per hero (min. 1)" and m["abilities"] == "Fear: of hens."
+
+
+def test_a_table_on_a_d4():
+    lines = [_line("D4 ATTACK", "Hideout-Bold", 0)]
+    lines += [_line(f"{n} Hit {n}! Text.", "Hideout-Regular", 0) for n in range(1, 5)]
+    tables = books._attack_tables(lines, LAYOUT)
+    assert [a["d6"] for a in tables[0]["attacks"]] == [1, 2, 3, 4]
+
+
+@pytest.mark.parametrize("rows", [
+    ["1–6 Nothing happens. Walk on!"],
+    ["1 They attack! Fight."] + [f"{n} Something quiet. Text." for n in range(2, 7)],
+])
+def test_an_event_table_is_not_an_attack_table(rows):
+    assert books._attack_tables([_line(r, "Hideout-Regular", 0) for r in rows], LAYOUT) == []
+
+
+def test_a_table_on_a_d8_keeps_its_last_rows():
+    lines = [_line("D8 ATTACK", "Hideout-Bold", 0)]
+    lines += [_line(f"{n} Hit {n}! Text.", "Hideout-Regular", 0) for n in range(1, 7)]
+    lines.append(_line("7–8 Last! Text.", "Hideout-Regular", 0))
+    attacks = books._attack_tables(lines, LAYOUT)[0]["attacks"]
+    assert [a["d6"] for a in attacks] == list(range(1, 9)) and attacks[7]["name"] == "Last"
+
+
+def test_a_boxed_block_is_not_named_after_an_earlier_page():
+    boxed = [books.Line(2, 0, 400, 100, 10.0, "Hideout-Bold", "THE HOUNDS")]
+    boxed += _monster_page(2, "X")[1:]
+    monsters, _ = books.parse_monsters(_monster_page(1, "BEAST") + boxed, LAYOUT)
+    assert [m["name"] for m in monsters] == ["Beast", "The Hounds"]
+
+
+def test_a_boxed_block_without_a_table_keeps_its_text():
+    lines = [books.Line(1, 0, 460, 100, 10.0, "Hideout-Bold", "THE MATRON"),
+             books.Line(1, 0, 480, 100, 9.0, "Hideout-Regular", "Bites like a beast.")]
+    lines += _monster_page(1, "X", table=False)[1:]
+    monsters, problems = books.parse_monsters(lines, LAYOUT)
+    assert problems == [] and monsters[0]["attacks"] == []
+    assert monsters[0]["description"] == "Bites like a beast."
+
+
+def test_attacks_can_be_borrowed(tmp_path, monkeypatch):
+    combat = _combat(tmp_path, monkeypatch)
+    path = Path(combat.json_ops.world_state_dir) / "monsters.json"
+    monsters = json.loads(path.read_text(encoding="utf-8"))
+    path.write_text(json.dumps(monsters + [{**monsters[0], "name": "Matron", "attacks": []}]),
+                    encoding="utf-8")
+    with pytest.raises(ValueError, match="attacks-from"):
+        combat.add_monster("Matron")
+    combat.add_monster("Matron", attacks_from=monsters[0]["name"])
+    assert combat.attack("Matron")["name"]
