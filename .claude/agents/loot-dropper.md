@@ -16,7 +16,7 @@ Run `uv run python lib/world_kit.py info`.
 ## Dragonbane (`d20-roll-under`)
 Never use the D&D loot tables, rarities, party level, 5e items or prices.
 
-1. The adventure comes first: if the book says what is there, that is the loot. When it says to draw treasure cards, say how many.
+1. The adventure comes first: if the book says what is there, that is the loot. When it says to draw treasure cards, draw them: `bash tools/gm-roll.sh treasure [--count N] [--member "<name>"]`. Coin values are rolled and saved for you; any other card is only shown, so resolve its text and persist what the character keeps. A drawn card goes back into the deck. Missing `treasures.json`: `gm-extract.sh write-treasure <cards.pdf>`.
 2. Two kinds of treasure. **Valuables** (coins, jewels, jewellery with no practical use) count as coins: the player is told the value at once. **Useful items** (weapons, other equipment, magic items) are things on the sheet.
 3. A short adventure usually holds 3-5 treasure cards. A treasure you invent yourself must be labelled as the GM's own, and stay modest.
 4. Persist: coins with `bash tools/gm-roll.sh coin gold|silver|copper +N`, items with `bash tools/gm-player.sh inventory "<name>" add "<item>"` (`gm-npc.sh equip` for a companion). Item stats and prices come from `gear-master`.

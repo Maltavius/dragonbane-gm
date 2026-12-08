@@ -182,6 +182,13 @@ the GM's to judge. Whether gear is metal comes from the sheet's row, else from t
 gear tables (`gm-extract.sh tables-metal` marks them); pieces that neither marks are listed in `metal_unknown`. `"magic_mishaps": true` in `ruleset.json` rolls the
 mishap table from `spells.json` on a demon.
 
+## Treasure cards
+
+`gm-extract.sh write-treasure <pdf>` reads a 4 x 4 card sheet into the campaign's
+`treasures.json`; `gm-roll.sh treasure` (`lib/dragonbane_treasure.py`) draws from it. A card
+worth coins (words in `ruleset.layout.treasure`) is rolled and saved on the sheet; other cards
+are shown for the GM to resolve. Drawn cards go back into the deck.
+
 ## Ruleset syntax is normalized before the core sees it
 
 A kit may write `"resolution": "dice-pool"` or `{"model": "dice-pool", "target": 4}`;

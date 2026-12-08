@@ -27,6 +27,9 @@
 #   gm-roll.sh equip "<item>"                           Wield / wear; old armour is packed
 #   gm-roll.sh unequip "<item>" [--drop]                To the pack, or gone
 #
+# Treasure cards (a drawn card goes back; coin values are rolled and saved):
+#   gm-roll.sh treasure [--count N] [--total N] [--no-save] [--member "<name>"]
+#
 # Magic (all take --member "<name>"):
 #   gm-roll.sh cast "<spell>" [--grade 1-3] [--from-book] [--body-die T6 [--body-result N]]
 #   gm-roll.sh refund                                   Dragon: pay no WP for that spell
@@ -49,6 +52,7 @@ source "$(dirname "$0")/common.sh"
 require_active_campaign
 
 case "$1" in
+    treasure) $PYTHON_CMD "$LIB_DIR/dragonbane_treasure.py" "$@" ;;
     cast|refund|prepare|learn|study) $PYTHON_CMD "$LIB_DIR/dragonbane_casting.py" "$@" ;;
     *) $PYTHON_CMD "$LIB_DIR/roll_under.py" "$@" ;;
 esac
