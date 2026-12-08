@@ -21,7 +21,7 @@ from cli_output import emit, emit_error, strip_json_flag, wants_json
 from dice import DiceRoller
 from dragonbane_chargen import lookup
 from game_core import mark_boxes, marked_skills
-from roll_under import LAST_ROLL, RollUnder, describe, parse_die
+from roll_under import RollUnder, describe, parse_die
 
 LAST_CAST = "last-cast.json"
 BODY_DICE = (4, 6, 8, 10, 12, 20)
@@ -42,7 +42,6 @@ class Casting(RollUnder):
     def __init__(self, world_state_dir: str = None, member: str = None,
                  data_file: Path = None):
         super().__init__(world_state_dir, member, data_file)
-        self.world_state_dir = world_state_dir
 
     def _book(self) -> Dict[str, Any]:
         data = self.players.json_ops.load_json("spells.json") or {}
@@ -198,9 +197,9 @@ class Casting(RollUnder):
         if cast.get("character") != char.get("name") or cast.get("refunded"):
             raise ValueError("there is no cast to pay back")
         dragon = cast.get("dragon")
-        if not dragon and not self.member:
+        if not dragon:
             # The dragon may have come from pushing the roll.
-            last = self.players.json_ops.load_json(LAST_ROLL) or {}
+            last = self._last_roll() or {}
             dragon = (last.get("pushed") and last.get("die") == 1
                       and last.get("skill") == cast.get("school"))
         if not dragon:

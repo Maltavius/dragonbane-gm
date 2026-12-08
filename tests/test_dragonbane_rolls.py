@@ -7,6 +7,7 @@ assertion is about the rules, not about luck.
 
 import json
 import random
+from pathlib import Path
 
 import pytest
 
@@ -294,6 +295,24 @@ def test_only_the_player_character_can_push(tmp_path, faces):
     faces.append(15)
     rolls.check(attribute="STR")
     _assert_refused(world, rolls, faces, "only the player character", name="Grym")
+
+
+def test_a_companion_pushes_their_own_roll(tmp_path, faces):
+    world = _world(tmp_path)
+    npcs = Path(world) / "campaigns/dod/npcs.json"
+    sheet = {"name": "Urd", "stats": {"STR": 10}, "conditions": []}
+    npcs.write_text(json.dumps({"Urd": {"is_party_member": True, "character_sheet": sheet}}))
+    faces.append(12)
+    RollUnder(world).check(attribute="STR")
+    faces.append(18)
+    RollUnder(world, member="Urd").check(attribute="STR")
+    faces.append(3)
+    result = RollUnder(world).push("urd", "exhausted")
+    assert result["success"] and result["character"] == "Urd"
+    assert json.loads(npcs.read_text())["Urd"]["character_sheet"]["conditions"]
+    # The PC's own roll is untouched and still the PC's to push.
+    faces.append(4)
+    assert RollUnder(world).push("Tyra", "dazed")["success"]
 
 
 def test_an_npc_roll_is_never_pushable(tmp_path, faces):

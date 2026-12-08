@@ -17,7 +17,7 @@
 #   gm-roll.sh improve                                  End of session: roll all marks
 #   gm-roll.sh teacher <skill> --teacher-value 16       A shift of training
 #   gm-roll.sh weakness ["new weakness"]                No text strikes it
-#   gm-roll.sh push --name "<PC>" --condition dazed
+#   gm-roll.sh push --name "<PC or companion>" --condition dazed
 #
 # Sheet between rolls (all take --member "<name>"; death does too):
 #   gm-roll.sh coin gold|silver|copper +5|-3            Add or spend coins

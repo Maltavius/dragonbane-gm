@@ -29,6 +29,7 @@ from player_manager import PlayerManager
 from terms import ATTRIBUTE_IDS, COIN_IDS, Terms
 
 LAST_ROLL = "last-roll.json"
+PARTY_ROLLS = "last-rolls-party.json"   # companion name -> their last roll
 MAX_SKILL = 18
 MAX_WEAPONS = 3
 # Gear table -> the sheet slot it fills; weapons are a list, the others one item.
@@ -39,8 +40,9 @@ class RollUnder:
     def __init__(self, world_state_dir: str = None, member: str = None,
                  data_file: Path = None):
         """`member` names a party companion whose own sheet is used instead of
-        the PC's. Companions get marks, but cannot push or make death rolls here."""
+        the PC's. Companions get marks and may push like the PC."""
         self.member = member
+        self.world_state_dir = world_state_dir
         self.data_file = Path(data_file or DATA_FILE)
         self.players = PlayerManager(world_state_dir)
         self.kit = self.players.world_kit()
@@ -87,10 +89,9 @@ class RollUnder:
             return _preview(self._roll(char, skill, attribute, value, boons, banes, ranged, [1]))
         result = self._roll(char, skill, attribute, value, boons, banes, ranged, faces)
         if char:
-            result.update(pushable=not (no_push or self.member), pushed=False)
+            result.update(pushable=not no_push, pushed=False)
             self._mark_improvement(result)
-            if not self.member:
-                self._record(result)
+            self._record(result)
         return result
 
     def opposed(self, opponent_value: int, skill: str = None, attribute: str = None,
@@ -117,23 +118,28 @@ class RollUnder:
         result.update(opponent=opponent, defending=defending,
                       open_contest=open_contest, pushed=False)
         self._judge(result)
-        result['pushable'] = result['lost_contest'] and not (defending or self.member)
+        result['pushable'] = result['lost_contest'] and not defending
         self._mark_improvement(result)
-        if not self.member:
-            self._record(result)
+        self._record(result)
         return result
 
     def push(self, name: str, condition: str, faces: Sequence[int] = None,
              preview: bool = False) -> Dict[str, Any]:
-        """Push the PC's last roll and persist the chosen condition. In an opposed
-        roll only the PC rerolls; the opponent's die stands."""
+        """Push the last roll of the PC or a companion and persist the chosen
+        condition. In an opposed roll only they reroll; the opponent's die stands.
+        NPCs and monsters never push."""
         if not self.kit.push_rolls():
             raise ValueError('pushing is off - set "push_rolls": true in ruleset.json')
+        companion = self.companion(name)
+        if companion and not self.member:
+            return RollUnder(self.world_state_dir, companion, self.data_file).push(
+                name, condition, faces, preview)
         char = self._pc()
         pc_name = char.get('name') or ''
         if (name or '').casefold() != pc_name.casefold():
-            raise ValueError(f"only the player character ({pc_name}) can push a roll")
-        previous = self.players.json_ops.load_json(LAST_ROLL)
+            raise ValueError(f"only the player character ({pc_name}) or a companion "
+                             f"can push a roll")
+        previous = self._last_roll()
         if not previous or previous.get('character') != char.get('name'):
             raise ValueError(f"no roll by {pc_name} to push")
 
@@ -158,12 +164,24 @@ class RollUnder:
 
         # Same code path as gm-condition.sh; its chatter would corrupt --json.
         with contextlib.redirect_stdout(io.StringIO()):
-            saved = self.players.modify_condition(pc_name, 'add', result['condition'])
+            if self.member:
+                from npc_manager import NPCManager
+                saved = {'success': NPCManager(self.world_state_dir).update_npc_condition(
+                    pc_name, 'add', result['condition'])}
+            else:
+                saved = self.players.modify_condition(pc_name, 'add', result['condition'])
         if not saved.get('success'):
             raise ValueError(f"could not save the condition {result['condition']}")
         self._mark_improvement(result)
         self._record(result)
         return result
+
+    def companion(self, name: str) -> Optional[str]:
+        """The party member of that name who has a sheet, if it is one."""
+        npcs = self.players.json_ops.load_json("npcs.json") or {}
+        return next((n for n, npc in npcs.items()
+                     if n.casefold() == (name or '').casefold()
+                     and npc.get('is_party_member') and npc.get('character_sheet')), None)
 
     def death_roll(self, faces: Sequence[int] = None,
                    preview: bool = False) -> Dict[str, Any]:
@@ -571,9 +589,20 @@ class RollUnder:
         result['winner'] = 'tie' if side == 'tie' else names['ab'.index(side)]
         result['lost_contest'] = result['winner'] == 'opponent'
 
+    def _last_roll(self) -> Optional[Dict[str, Any]]:
+        if self.member:
+            rolls = self.players.json_ops.load_json(PARTY_ROLLS) or {}
+            return rolls.get(self._party()[1])
+        return self.players.json_ops.load_json(LAST_ROLL)
+
     def _record(self, result: Dict[str, Any]) -> None:
-        if not self.players.json_ops.save_json(LAST_ROLL, result):
-            raise ValueError(f"could not save {LAST_ROLL}")
+        name, data = LAST_ROLL, result
+        if self.member:
+            name = PARTY_ROLLS
+            data = {**(self.players.json_ops.load_json(PARTY_ROLLS) or {}),
+                    self._party()[1]: result}
+        if not self.players.json_ops.save_json(name, data):
+            raise ValueError(f"could not save {name}")
 
 
 def parse_die(text: str, terms: Terms = None) -> int:
@@ -746,7 +775,7 @@ def main():
     role.add_argument('--open', action='store_true', help='No active party')
 
     push = sub.add_parser('push', help='Push the last failed roll')
-    push.add_argument('--name', required=True, help='Player character name')
+    push.add_argument('--name', required=True, help='The player character or a companion')
     push.add_argument('--condition', required=True, help=', '.join(ROLL_UNDER_CONDITIONS))
 
     sub.add_parser('death', help='Death roll for a character at 0 HP')
@@ -791,6 +820,9 @@ def main():
         if member and getattr(args, 'npc', False):
             raise ValueError("use --member or --npc, not both")
         rolls = RollUnder(member=member)
+        if args.action == 'push' and rolls.companion(args.name):
+            member = rolls.companion(args.name)
+            rolls = RollUnder(member=member)
         if args.action == 'secret':
             code = rolls.hidden(args.value, args.advantage)
             emit({'code': code}, code, json_mode)

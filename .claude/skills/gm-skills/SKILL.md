@@ -41,7 +41,7 @@ This also covers `push` (preview first: it refuses before they roll) and `death`
 1. The player picks a condition the PC does not have AND explains how the action causes it. You may refuse an obviously unreasonable explanation; ask for another before rolling.
 2. `bash tools/gm-roll.sh push --name "<PC>" --condition <condition>`. All dice are rerolled, the new result stands even if worse, and the condition is saved either way.
 
-The tool refuses a demon, a death roll, a second push, a PC with all six conditions, and NPCs/monsters. In an opposed roll only the active party (either side if open) may push; only the PC's die is rerolled.
+A party companion may push their own last roll the same way (`--name "<companion>"`); the player decides. The tool refuses a demon, a death roll, a second push, a character with all six conditions, and NPCs/monsters. In an opposed roll only the active party (either side if open) may push; only the PC's die is rerolled.
 
 **Only one chance** (outside combat): once rolled, no new roll for exactly the same goal. The player must try something else, wait until circumstances change noticeably, or let another character try.
 

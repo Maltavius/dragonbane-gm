@@ -100,11 +100,11 @@ does not affect the reroll. It raises before any die is rolled when:
 - the die was a 20, the roll was already pushed, or it was marked unpushable
 - the character already has all six conditions, or already has the chosen one
 
-`lib/roll_under.py` is the stateful half: it checks the flag and that the name is the PC's,
-judges the push against `last-roll.json` (so only the PC's latest roll can be pushed, and
-NPC rolls, which are never recorded, cannot), and saves the condition through
-`PlayerManager.modify_condition` whether or not the reroll succeeded. In an opposed roll
-only the PC's die is rerolled and compared with the opponent's old one; only the active
+`lib/roll_under.py` is the stateful half: it checks the flag and that the name is the PC's or a
+party companion's, judges the push against that character's last roll (`last-roll.json` for
+the PC, `last-rolls-party.json` for companions; NPC rolls are never recorded, so they cannot
+be pushed), and saves the condition on that sheet whether or not the reroll succeeded. In an
+opposed roll only their die is rerolled and compared with the opponent's old one; only the active
 party may push, or either side of an open contest. A tie cannot be pushed.
 
 ## Roll-under needs state, so it has its own door
