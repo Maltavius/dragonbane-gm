@@ -171,8 +171,28 @@ an NPC's opening stance), **guarded_payoff** (treasure guarded/cursed — roll b
 the hand closes). They ride into every scene as YOUR WORLD'S SIGNATURE SYSTEMS.
 
 **Dragonbane only** (kit `resolution: d20-roll-under`; start `ruleset.json`
-from `world-kits/dragonbane/ruleset.json`, which holds structure only — `skills`,
-`terms` and `creation` come from the user's book, see `docs/schema-reference.md`): read abilities and monsters
+from `world-kits/dragonbane/ruleset.json`, which holds structure only).
+
+**First the tables from the rulebook**, once per user: skip this when
+`world-kits/dragonbane/private/chargen.json` and `ruleset.json` exist, and instead
+copy that private `ruleset.json` into the campaign. Otherwise:
+
+1. `bash tools/gm-extract.sh tables-pages "<rules.pdf>"`, then read `index.txt` in
+   the folder it names and only the pages you need: skills, kin, professions, age,
+   attributes and their derived values, starting gear, the random tables, weapons
+   and armour, conditions, coins, the end-of-session questions.
+2. `bash tools/gm-extract.sh tables-schema` shows the shape. Write the draft as one
+   or several JSON files in `world-kits/dragonbane/private/draft/`.
+3. Copy names and numbers **exactly as printed**; never fill a gap from memory or
+   from another edition. Keys and attribute ids stay English, every name is the
+   book's. Translate `terms.ui` into the book's language and keep its `{...}` parts.
+4. For `layout`, run `bash tools/gm-extract.sh tables-fonts "<bestiary.pdf>" <page>`
+   on a page with a monster and on one with abilities.
+5. `bash tools/gm-extract.sh tables-check <draft files>` until it is valid, and go
+   through its note about ordinary equipment. Then `tables-write <draft files>`.
+   `--replace` overwrites existing tables: ask the player first.
+
+Say which tables you read, not their contents. Then read abilities and monsters
 straight from the rule books. No agents, no RAG. Ask the player which PDFs in
 `source-material/` are which; **on duplicate names the file listed first wins**,
 so list the bestiary before the rulebook and the adventure.

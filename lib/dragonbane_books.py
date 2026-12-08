@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """
-Read abilities and monsters out of the Dragonbane PDFs. The heading words and
-typefaces searched for are those of the Swedish edition.
+Read abilities and monsters out of the Dragonbane PDFs.
 
 No LLM and no RAG: the books set headings, stat blocks and attack tables in their
 own typefaces, so position and font are enough. The parsers are pure functions
-over `Line`s; only `read_lines` touches a PDF.
+over `Line`s; only `read_lines` touches a PDF. What the headings say and which
+typefaces they use differ by edition and language: that is the campaign's
+`ruleset.json` -> `layout` (see dragonbane_tables.py).
 
 The result goes into the campaign folder. Book text never belongs in the repo.
 """
@@ -21,6 +22,7 @@ sys.path.insert(0, str(Path(__file__).parent))
 from campaign_manager import CampaignManager
 from cli_output import emit, emit_error, strip_json_flag, wants_json
 from json_ops import JsonOperations
+from world_kit import WorldKit
 
 FOOTER_TOP = 735
 TITLE_SIZE = 20
@@ -36,13 +38,15 @@ class Line(NamedTuple):
     text: str
 
 
-def read_lines(path: str) -> List[Line]:
+def read_lines(path: str, pages: List[int] = None) -> List[Line]:
     """Every line of a two-column book in reading order, titles first per page."""
     import pdfplumber
 
     lines: List[Line] = []
     with pdfplumber.open(path) as pdf:
         for number, page in enumerate(pdf.pages, 1):
+            if pages and number not in pages:
+                continue
             big = page.filter(lambda o: o.get("object_type") == "char" and o["size"] >= TITLE_SIZE)
             parts = [(-1, big)]
             middle = page.width / 2
@@ -74,17 +78,19 @@ def _join(parts: List[str]) -> str:
 
 # ---------------------------------------------------------------- abilities
 
-def parse_abilities(lines: List[Line]) -> List[Dict[str, Any]]:
-    """Hero abilities (heading, `✦ Krav`, `✦ Viljepoäng`) and kin abilities
-    (`FÖRMÅGA: X`, `✦ Viljepoäng`)."""
+def parse_abilities(lines: List[Line], layout: Dict[str, Any]) -> List[Dict[str, Any]]:
+    """Hero abilities (heading, `✦ requirement`, `✦ wp`) and kin abilities
+    (`kin_ability: X`, `✦ wp`)."""
+    fonts = layout["fonts"]
     found = []
     body = [l for l in lines if l.column >= 0]
     for i, line in enumerate(body):
-        if line.text.startswith("FÖRMÅGA:"):
-            entry = _ability(body, i, line.text.split(":", 1)[1], "kin", "Hideout")
-        elif ("Hideout" in line.font and i + 1 < len(body)
-              and body[i + 1].text.startswith("✦ Krav:")):
-            entry = _ability(body, i, line.text, "hero", "Minion")
+        if line.text.startswith(f"{layout['kin_ability']}:"):
+            entry = _ability(body, i, line.text.split(":", 1)[1], "kin",
+                             fonts["heading"], layout)
+        elif (fonts["heading"] in line.font and i + 1 < len(body)
+              and body[i + 1].text.startswith(f"✦ {layout['requirement']}:")):
+            entry = _ability(body, i, line.text, "hero", fonts["body"], layout)
         else:
             continue
         if entry:
@@ -92,25 +98,29 @@ def parse_abilities(lines: List[Line]) -> List[Dict[str, Any]]:
     return found
 
 
-def _ability(lines: List[Line], start: int, name: str, kind: str, body_font: str):
+def _ability(lines: List[Line], start: int, name: str, kind: str, body_font: str,
+             layout: Dict[str, Any]):
+    fonts = layout["fonts"]
+    headings = (f"{fonts['heading']}-Bold", f"{fonts['heading']}-Black")
     entry = {"name": name.strip().capitalize(), "kind": kind, "requirement": None,
              "wp": None, "description": "", "page": lines[start].page}
     i = start + 1
     while i < len(lines) and lines[i].text.startswith("✦"):
         key, _, value = lines[i].text.lstrip("✦ ").partition(":")
         value = value.strip()
-        if key == "Krav":
+        if key == layout["requirement"]:
             entry["requirement"] = None if value in ("—", "–", "-") else value
-        elif key == "Viljepoäng":
+        elif key == layout["wp"]:
             entry["wp"] = (int(value) if value.isdigit()
                            else None if value in ("—", "–", "-") else value)
         else:
             return None       # a spell block, not an ability
         i += 1
     text = []
-    # SemiBold is the small-caps skill name, which may start a wrapped line.
-    while i < len(lines) and (body_font in lines[i].font or "SemiBold" in lines[i].font) \
-            and lines[i].font not in ("Hideout-Bold", "Hideout-Black"):
+    # `emphasis` is the small-caps skill name, which may start a wrapped line.
+    while i < len(lines) and (body_font in lines[i].font
+                              or fonts["emphasis"] in lines[i].font) \
+            and lines[i].font not in headings:
         if lines[i].text.startswith("✦"):
             break
         text.append(lines[i].text)
@@ -124,16 +134,16 @@ def _ability(lines: List[Line], start: int, name: str, kind: str, body_font: str
 ATTACK_ROW = re.compile(r"^([1-6])\s+(\S.*)$")
 
 
-def parse_monsters(lines: List[Line]):
-    """(monsters, problems). A monster is a stat block plus its T6 attack table,
+def parse_monsters(lines: List[Line], layout: Dict[str, Any]):
+    """(monsters, problems). A monster is a stat block plus its D6 attack table,
     named by the latest page title. `problems` lists pages that did not add up."""
     titles: Dict[int, str] = {}
     for line in lines:
         if line.column == -1:
             titles[line.page] = _join([titles.get(line.page, ""), line.text])
 
-    blocks = _stat_blocks(lines)
-    tables = _attack_tables(lines)
+    blocks = _stat_blocks(lines, layout)
+    tables = _attack_tables(lines, layout)
     # Same page first, for every block, before anyone borrows a neighbouring
     # page: otherwise one unreadable table shifts all the following ones.
     pairs: Dict[int, int] = {}
@@ -162,16 +172,19 @@ def parse_monsters(lines: List[Line]):
     return monsters, problems
 
 
-def _stat_blocks(lines: List[Line]) -> List[Dict[str, Any]]:
+def _stat_blocks(lines: List[Line], layout: Dict[str, Any]) -> List[Dict[str, Any]]:
+    fonts = layout["fonts"]
+    # The words are plain text in the profile, never patterns.
+    word = {k: re.escape(layout[k]) for k in ("ferocity", "size", "movement", "armor", "hp")}
     blocks = []
     for i, line in enumerate(lines):
-        if "Handlingskraft:" not in line.text or line.column < 0:
+        if f"{layout['ferocity']}:" not in line.text or line.column < 0:
             continue
         box, previous = [], line
         for other in lines[i:]:
             if (other.page, other.column) != (line.page, line.column):
                 break
-            if "Hideout" not in other.font and "Zapf" not in other.font:
+            if fonts["heading"] not in other.font and fonts["symbol"] not in other.font:
                 break
             if other.top - previous.top > 30 or ATTACK_ROW.match(other.text):
                 break
@@ -179,11 +192,13 @@ def _stat_blocks(lines: List[Line]) -> List[Dict[str, Any]]:
             previous = other
         text = " ".join(l.text for l in box)
         values = {
-            "ferocity": re.search(r"Handlingskraft:\s*(\d+)", text),
-            "size": re.search(r"Storlek:\s*(\S+)", text),
-            "movement": re.search(r"Förfl(?:yttning)?:\s*(.+?)\s*(?=Skydd:|KP:|$)", text),
-            "armor": re.search(r"Skydd:\s*(.+?)\s*(?=KP:|$)", text),
-            "hp": re.search(r"KP:\s*(\d+)", text),
+            "ferocity": re.search(rf"{word['ferocity']}:\s*(\d+)", text),
+            "size": re.search(rf"{word['size']}:\s*(\S+)", text),
+            # The movement heading may be abbreviated: `movement` is its start.
+            "movement": re.search(rf"{word['movement']}\w*:\s*(.+?)\s*"
+                                  rf"(?={word['armor']}:|{word['hp']}:|$)", text),
+            "armor": re.search(rf"{word['armor']}:\s*(.+?)\s*(?={word['hp']}:|$)", text),
+            "hp": re.search(rf"{word['hp']}:\s*(\d+)", text),
         }
         if not (values["ferocity"] and values["hp"]):
             continue
@@ -192,14 +207,15 @@ def _stat_blocks(lines: List[Line]) -> List[Dict[str, Any]]:
         block["hp"] = int(block["hp"])
         armor = block["armor"] or ""
         block["armor"] = int(armor) if armor.isdigit() else (None if armor in ("—", "–", "") else armor)
-        after = next((n for n, l in enumerate(box) if "KP:" in l.text), len(box) - 1)
+        after = next((n for n, l in enumerate(box) if f"{layout['hp']}:" in l.text),
+                     len(box) - 1)
         block["abilities"] = _join([l.text for l in box[after + 1:]])
         block["page"] = line.page
         blocks.append(block)
     return blocks
 
 
-def _attack_tables(lines: List[Line]) -> List[Dict[str, Any]]:
+def _attack_tables(lines: List[Line], layout: Dict[str, Any]) -> List[Dict[str, Any]]:
     """Runs of rows numbered 1..6 whose first row names an attack with '!'."""
     tables, rows, number_x = [], [], 0.0
 
@@ -216,7 +232,7 @@ def _attack_tables(lines: List[Line]) -> List[Dict[str, Any]]:
         rows = []
 
     for line in lines:
-        if line.column < 0 or "Hideout" not in line.font:
+        if line.column < 0 or layout["fonts"]["heading"] not in line.font:
             continue
         row = ATTACK_ROW.match(line.text)
         if row and int(row.group(1)) == 1:
@@ -254,15 +270,19 @@ def write(kind: str, pdfs: List[str], world_state_dir: str = None) -> Dict[str, 
     campaign = CampaignManager(world_state_dir or "world-state").get_active_campaign_dir()
     if campaign is None:
         raise ValueError("no active campaign")
+    layout = WorldKit(world_state_dir).ruleset.get("layout")
+    if not layout:
+        raise ValueError("ruleset.json has no `layout` profile - see "
+                         "`gm-extract.sh tables-schema`")
     parsed, report = [], []
     for pdf in pdfs:
         if not Path(pdf).is_file():
             raise ValueError(f"no such file: {pdf}")
         lines = read_lines(pdf)
         if kind == "monsters":
-            entries, problems = parse_monsters(lines)
+            entries, problems = parse_monsters(lines, layout)
         else:
-            entries, problems = parse_abilities(lines), []
+            entries, problems = parse_abilities(lines, layout), []
         for entry in entries:
             entry["source"] = Path(pdf).name
         parsed.append(entries)

@@ -28,12 +28,12 @@ The goal of this branch is to make **Dragonbane** (Swedish: *Drakar och Demoner*
 - Initiative cards and monster attack tables
 - Character creation that rolls and calculates while you choose
 - Abilities and monsters read straight from your PDFs
+- Skills, terms and creation tables generated from your rulebook during `/import`: Claude reads the pages, code validates the result (not yet tried from start to finish on a real book)
 - `rules-master`, `monster-manual` and `gear-master` that follow the active ruleset instead of D&D 5e
 
 **Not done yet:**
 
-- **Other languages.** Commands and data keys are English and your book's words are read from `terms` in the campaign's `ruleset.json`, but the PDF parser only knows the Swedish edition.
-- **Skills, terms and tables.** Nothing generates them from your PDF yet, so a fresh clone cannot create characters, roll skills or look up gear.
+- **Other languages.** Commands and data keys are English and your book's words are read from your campaign's `ruleset.json`, but only the Swedish edition has been used.
 - **Magic.** Spells are free text, and `spell-caster` still only knows D&D 5e.
 - **Equipment changes.** No command updates the weapons, armor or helmet on a sheet.
 - **Prices and loot.** No price list is read in, and `loot-dropper` is D&D 5e only.

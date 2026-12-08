@@ -8,6 +8,7 @@ sources:
   - { resource: /lib/roll_under.py }
   - { resource: /lib/dragonbane_combat.py }
   - { resource: /lib/terms.py }
+  - { resource: /lib/dragonbane_tables.py }
   - { resource: /lib/dragonbane_books.py }
   - { resource: /lib/dragonbane_chargen.py }
   - { resource: /lib/overview_seed.py }
@@ -142,8 +143,8 @@ repeat the previous one. The PC's HP stays on the sheet. Damage dice, damage bon
 and weapon breakage are not computed.
 
 `lib/dragonbane_books.py` (`gm-extract.sh write-abilities` / `write-monsters`) reads the PDFs by
-font and column (the heading words and typefaces of the Swedish
-edition), with no LLM or RAG, into the campaign's `abilities.json` /
+font and column, taking the heading words and typefaces from the campaign's
+`ruleset.json` → `layout`, with no LLM or RAG, into the campaign's `abilities.json` /
 `monsters.json`. Earlier files win on duplicate names, and editions can differ. It reports
 unread **page numbers** only, never names or text, and some pages do not parse: check the
 report. Book text stays in the campaign folder, never in the repo.
@@ -151,8 +152,12 @@ report. Book text stays in the campaign folder, never in the repo.
 With the `player_rolls` preference on, a PC `check` / `opposed` / `push` / `death` without
 `--die` only previews what to throw; `--die` takes 1-20, `dragon`, `demon` or the book's words.
 
-`world-kits/dragonbane/ruleset.json` holds the structure only: skills, `terms` and `creation`
-come from the user's book, and nothing generates them yet.
+`world-kits/dragonbane/ruleset.json` holds the structure only. Skills, `terms`, `creation`,
+`layout` and the creation tables come from the user's book through
+`lib/dragonbane_tables.py` (`gm-extract.sh tables-*`): the model reads the page text and
+fills a draft, and the code validates it strictly before writing anything. The model does
+the reading because editions and languages differ; the validator checks shape and
+cross-references, **not** that a number matches the book.
 
 ## Roll-under character creation
 
@@ -161,7 +166,7 @@ random table is used only with `--roll`. Attributes are rolled once, in sheet or
 swap. Numbers come from `ruleset.creation`. The book's tables (kin, professions, gear,
 names) are **not in the repo**: they are read from
 `world-kits/dragonbane/private/chargen.json`, which git ignores, so a fresh clone
-cannot create a character until that file is copied over. Spells are free text.
+cannot create a character until the tables have been generated or copied over. Spells are free text.
 
 ## Ruleset syntax is normalized before the core sees it
 

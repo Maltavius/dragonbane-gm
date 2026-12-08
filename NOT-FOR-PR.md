@@ -16,10 +16,6 @@ färdiga ändringar i rena commits. Pusha aldrig `dragonbane` till `fork`: histo
 - Testdata och tester är påhittade
 - Det svenska avsnittet ligger i `CLAUDE.local.md` (git-ignorerad)
 
-## Kvar att göra
-- `lib/dragonbane_books.py`: svenska rubrikord och typsnitt (layoutprofil, steg 3)
-- `tests/test_dragonbane_stage2.py`: parsertestens påhittade text är svensk
-
 ## Kontrollera före PR
 - Sök igenom hela diffen efter bokcitat, sidhänvisningar och egennamn ur äventyret.
 - `README.md`: Dragonbane-avsnittet ska stämma med läget då.

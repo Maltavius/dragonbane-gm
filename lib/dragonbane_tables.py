@@ -1,0 +1,464 @@
+#!/usr/bin/env python3
+"""
+Skills, terms and creation tables from the user's own rulebook.
+
+The reading is done by the model, which works in any language and edition: `pages`
+turns the PDF into text, the model fills a JSON draft shaped as `schema` prints it,
+and this module checks the draft and writes it. Nothing from a book enters the
+repo: pages, drafts and tables stay in world-kits/dragonbane/private/.
+
+A draft is one or more JSON files with the top keys `ruleset` and `tables`; later
+files add to earlier ones, so each chapter can have its own file.
+"""
+
+import argparse
+import json
+import re
+import shutil
+import subprocess
+import sys
+from datetime import datetime
+from pathlib import Path
+from string import Formatter
+from typing import Any, Dict, List, Optional, Tuple
+
+sys.path.insert(0, str(Path(__file__).parent))
+
+from campaign_manager import CampaignManager
+from cli_output import emit, emit_error, strip_json_flag, wants_json
+from game_core import ROLL_UNDER_CONDITIONS, ROLL_UNDER_MODEL
+from terms import ATTRIBUTE_IDS, COIN_IDS, DEFAULTS, UI
+
+ROOT = Path(__file__).parent.parent
+KIT_DIR = ROOT / "world-kits" / "dragonbane"
+PRIVATE = KIT_DIR / "private"
+DICE = re.compile(r"^\d+d\d+(k[hl]\d+)?([+-]\d+)?$")
+
+RULESET_KEYS = ("skills", "ability_effects", "terms", "creation", "layout")
+LAYOUT_WORDS = ("kin_ability", "requirement", "wp", "ferocity", "size", "movement",
+                "armor", "hp")
+LAYOUT_FONTS = ("heading", "symbol", "body", "emphasis")
+
+SCHEMA = {
+    "ruleset": {
+        "skills": [{"name": "<skill, as the book spells it>", "attribute": "AGL"},
+                   {"name": "<a ranged weapon skill>", "attribute": "AGL", "ranged": True}],
+        "ability_effects": [{"ability": "<ability with a permanent boon or bane>",
+                             "skill": "<skill>", "effect": "boon"}],
+        "terms": {
+            "attributes": {a: "<book's abbreviation>" for a in ATTRIBUTE_IDS},
+            "conditions": {c: "<book's word>" for c in ROLL_UNDER_CONDITIONS},
+            "coins": {c: "<short coin name>" for c in COIN_IDS},
+            "dice": {k: "<word>" for k in DEFAULTS["dice"]},
+            "items": {k: "<word, as it appears in the gear lists>" for k in DEFAULTS["items"]},
+            "session_questions": ["<one end-of-session question>"],
+            "ui": dict(UI),
+        },
+        "creation": {
+            "attribute_roll": "4d6kh3",
+            "kin": [{"name": "<kin>", "max_roll": 4, "movement": 0}],
+            "ages": [{"name": "<age>", "max_roll": 3, "trained": 0, "modifiers": {"AGL": 0}}],
+            "profession_skills_required": 0,
+            "base_chance": [["<upper attribute value>", "<chance>"]],
+            "movement_by_agl": [["<upper AGL>", "<change>"]],
+            "damage_bonus": [["<upper value>", "<die or null>"]],
+            "secondary_skill_attribute": "INT",
+        },
+        "layout": {
+            **{k: "<heading word in the PDF>" for k in LAYOUT_WORDS},
+            "fonts": {k: "<part of a font name, see `fonts`>" for k in LAYOUT_FONTS},
+        },
+    },
+    "tables": {
+        "kin": {"<kin>": {"abilities": ["<ability>"], "names": ["<name>"]}},
+        "professions": [{
+            "name": "<profession>", "skills": ["<skill>"], "abilities": ["<heroic ability>"],
+            "silver": "1d6", "surnames": ["<byname>"],
+            "gear": [["<set for 1-2: items; A/B means a choice; 'D6 rations' is rolled>"],
+                     ["<set for 3-4>"], ["<set for 5-6>"]],
+        }, {
+            "name": "<a magic profession>", "schools": {"<school>": ["<skill>", "<school>"]},
+            "skills": [], "abilities": [], "silver": "1d6", "surnames": ["<byname>"],
+            "gear": [["..."], ["..."], ["..."]],
+        }],
+        "weapons": {"<weapon>": {"grip": "1h", "strength": None, "range": "2", "damage": "D8",
+                                 "durability": 9, "price": "<as printed>", "features": []}},
+        "armor": {"<armor>": {"name": "<armor>", "rating": 0, "bane_on": ["<skill>"]}},
+        "helmets": {"<helmet>": {"name": "<helmet>", "rating": 0,
+                                 "bane_on": ["<skill>", "ranged_attacks"]}},
+        "aliases": {"<name used in a gear list>": "<name in weapons/armor/helmets>"},
+        "trinkets": ["<gear item that counts as a trinket>"],
+        "mounts": ["<gear item that is a mount>"],
+        "weaknesses": ["<D20 table>"], "mementos": ["<D20 table>"],
+        "appearances": ["<D20 table>"],
+    },
+}
+
+
+# ---------------------------------------------------------------- reading the PDF
+
+def read_pages(pdf: str) -> List[str]:
+    """The text of every page, columns kept side by side."""
+    if shutil.which("pdftotext"):
+        out = subprocess.run(["pdftotext", "-layout", pdf, "-"], capture_output=True,
+                             text=True, check=True).stdout.split("\f")
+        return out[:-1] if out and not out[-1] else out
+    import pdfplumber
+
+    with pdfplumber.open(pdf) as book:
+        return [page.extract_text(layout=True) or "" for page in book.pages]
+
+
+def write_pages(pdf: str, out_dir: Path = None) -> Dict[str, Any]:
+    """One text file per page, plus an index of each page's first line."""
+    if not Path(pdf).is_file():
+        raise ValueError(f"no such file: {pdf}")
+    target = Path(out_dir or PRIVATE / "pages" / Path(pdf).stem)
+    target.mkdir(parents=True, exist_ok=True)
+    index = []
+    for number, text in enumerate(read_pages(pdf), 1):
+        (target / f"{number:03d}.txt").write_text(text, encoding="utf-8")
+        first = next((l.strip() for l in text.splitlines() if l.strip()), "")
+        index.append(f"{number:03d}  {' '.join(first.split())[:60]}")
+    (target / "index.txt").write_text("\n".join(index) + "\n", encoding="utf-8")
+    return {"pages": len(index), "folder": str(target)}
+
+
+def fonts(pdf: str, page: int) -> List[str]:
+    """`font | text` for each line of one page, for filling in `layout`."""
+    from dragonbane_books import read_lines
+
+    return [f"{l.font} | {l.text[:60]}" for l in read_lines(pdf, [page])]
+
+
+# ---------------------------------------------------------------- the draft
+
+def merge(base: Any, more: Any) -> Any:
+    """Objects merge key by key, lists are joined, anything else is replaced."""
+    if isinstance(base, dict) and isinstance(more, dict):
+        return {**base, **{k: merge(base[k], v) if k in base else v for k, v in more.items()}}
+    if isinstance(base, list) and isinstance(more, list):
+        return base + more
+    return more
+
+
+def load_draft(paths: List[str]) -> Dict[str, Any]:
+    draft: Dict[str, Any] = {}
+    for path in paths:
+        try:
+            part = json.loads(Path(path).read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as e:
+            raise ValueError(f"cannot read {path}: {e}")
+        if not isinstance(part, dict) or set(part) - {"ruleset", "tables"}:
+            raise ValueError(f"{path}: the top keys are `ruleset` and `tables`")
+        draft = merge(draft, part)
+    return draft
+
+
+class _Check:
+    def __init__(self):
+        self.errors: List[str] = []
+        self.notes: List[str] = []
+
+    def need(self, condition: Any, message: str) -> bool:
+        if not condition:
+            self.errors.append(message)
+        return bool(condition)
+
+    def words(self, value: Any, where: str, empty: bool = False) -> List[str]:
+        ok = isinstance(value, list) and (empty or value) and all(
+            isinstance(v, str) and v.strip() for v in value)
+        self.need(ok, f"{where}: a {'' if empty else 'non-empty '}list of texts")
+        return value if ok else []
+
+    def unique(self, names: List[str], where: str) -> None:
+        seen = [n.casefold() for n in names]
+        twice = sorted({n for n in seen if seen.count(n) > 1})
+        self.need(not twice, f"{where}: listed twice: {', '.join(twice)}")
+
+
+def _rows(check: _Check, creation: Dict, key: str, extra: Tuple[str, ...]) -> List[Dict]:
+    """The kin and age tables: named rows with a rising `max_roll`."""
+    rows = creation.get(key)
+    if not check.need(isinstance(rows, list) and rows and all(isinstance(r, dict) for r in rows),
+                      f"creation.{key}: a non-empty list of rows"):
+        return []
+    for row in rows:
+        where = f"creation.{key} '{row.get('name')}'"
+        check.need(isinstance(row.get("name"), str) and row.get("name"), f"{where}: name")
+        for field in ("max_roll",) + extra:
+            check.need(type(row.get(field)) is int, f"{where}: {field} must be a number")
+    bounds = [r.get("max_roll") for r in rows]
+    if all(type(b) is int for b in bounds):
+        check.need(bounds == sorted(set(bounds)), f"creation.{key}: max_roll must rise")
+    check.unique([str(r.get("name")) for r in rows], f"creation.{key}")
+    return rows
+
+
+def _creation(check: _Check, creation: Any) -> None:
+    if not check.need(isinstance(creation, dict), "ruleset.creation is missing"):
+        return
+    check.need(DICE.match(str(creation.get("attribute_roll"))),
+               "creation.attribute_roll: dice such as 4d6kh3")
+    _rows(check, creation, "kin", ("movement",))
+    for row in _rows(check, creation, "ages", ("trained",)):
+        modifiers = row.get("modifiers")
+        check.need(isinstance(modifiers, dict) and set(modifiers) <= set(ATTRIBUTE_IDS)
+                   and all(type(v) is int for v in modifiers.values()),
+                   f"creation.ages '{row.get('name')}': modifiers are {{attribute id: number}}")
+    for key in ("base_chance", "movement_by_agl", "damage_bonus"):
+        table = creation.get(key)
+        if not check.need(isinstance(table, list) and table and all(
+                isinstance(r, list) and len(r) == 2 and type(r[0]) is int for r in table),
+                f"creation.{key}: [upper bound, result] rows"):
+            continue
+        bounds = [r[0] for r in table]
+        check.need(bounds == sorted(set(bounds)) and bounds[-1] >= 18,
+                   f"creation.{key}: bounds must rise and reach 18")
+        if key != "damage_bonus":
+            check.need(all(type(r[1]) is int for r in table), f"creation.{key}: results are numbers")
+    check.need(type(creation.get("profession_skills_required")) is int,
+               "creation.profession_skills_required: a number")
+    check.need(creation.get("secondary_skill_attribute") in ATTRIBUTE_IDS,
+               "creation.secondary_skill_attribute: an attribute id")
+
+
+def _placeholders(text: str) -> set:
+    return {name for _, name, _, _ in Formatter().parse(text) if name}
+
+
+def _terms(check: _Check, terms: Any) -> None:
+    if not check.need(isinstance(terms, dict), "ruleset.terms is missing"):
+        return
+    known = {"attributes": ATTRIBUTE_IDS, "conditions": tuple(ROLL_UNDER_CONDITIONS),
+             "coins": COIN_IDS, "dice": tuple(DEFAULTS["dice"]),
+             "items": tuple(DEFAULTS["items"]), "ui": tuple(UI)}
+    check.need(not set(terms) - set(known) - {"session_questions"},
+               f"terms: unknown part(s) {sorted(set(terms) - set(known) - {'session_questions'})}")
+    for part, ids in known.items():
+        group = terms.get(part) or {}
+        if not check.need(isinstance(group, dict), f"terms.{part}: an object"):
+            continue
+        check.need(set(group) <= set(ids), f"terms.{part}: unknown {sorted(set(group) - set(ids))}")
+        check.need(all(isinstance(v, str) and v.strip() for v in group.values()),
+                   f"terms.{part}: every word is a text")
+    for key, text in (terms.get("ui") or {}).items():
+        if key not in UI or not isinstance(text, str):
+            continue
+        try:
+            extra = _placeholders(text) - _placeholders(UI[key])
+        except ValueError:
+            check.need(False, f"terms.ui.{key}: unbalanced braces")
+            continue
+        check.need(not extra, f"terms.ui.{key}: unknown placeholder(s) {sorted(extra)}")
+    # Words typed by the player must not mean two things.
+    for part in ("attributes", "conditions", "coins"):
+        check.unique([str(v) for v in (terms.get(part) or {}).values()], f"terms.{part}")
+    check.words(terms.get("session_questions"), "terms.session_questions")
+
+
+def _layout(check: _Check, layout: Any) -> None:
+    if layout is None:
+        check.notes.append("no layout: abilities and monsters cannot be read from the PDFs")
+        return
+    if not check.need(isinstance(layout, dict), "ruleset.layout: an object"):
+        return
+    for key in LAYOUT_WORDS:
+        check.need(isinstance(layout.get(key), str) and layout.get(key), f"layout.{key}: a text")
+    used = layout.get("fonts") if isinstance(layout.get("fonts"), dict) else {}
+    for key in LAYOUT_FONTS:
+        check.need(isinstance(used.get(key), str) and used.get(key), f"layout.fonts.{key}: a text")
+
+
+def validate(draft: Dict[str, Any]) -> Tuple[List[str], List[str]]:
+    """(errors, notes). Nothing is written while there are errors."""
+    check = _Check()
+    ruleset = draft.get("ruleset") or {}
+    tables = draft.get("tables") or {}
+    check.need(not set(ruleset) - set(RULESET_KEYS),
+               f"ruleset: only {', '.join(RULESET_KEYS)} come from the book")
+
+    skills = ruleset.get("skills")
+    names: List[str] = []
+    if check.need(isinstance(skills, list) and skills, "ruleset.skills is missing"):
+        for entry in skills:
+            ok = isinstance(entry, dict) and isinstance(entry.get("name"), str) and entry["name"]
+            if not check.need(ok, "skills: every entry needs a name"):
+                continue
+            names.append(entry["name"])
+            check.need(entry.get("attribute") in ATTRIBUTE_IDS,
+                       f"skills '{entry['name']}': attribute must be one of {', '.join(ATTRIBUTE_IDS)}")
+        check.unique(names, "skills")
+    for effect in ruleset.get("ability_effects") or []:
+        check.need(isinstance(effect, dict) and effect.get("ability")
+                   and effect.get("skill") in names and effect.get("effect") in ("boon", "bane"),
+                   f"ability_effects: {effect} needs ability, a listed skill, and boon or bane")
+    _terms(check, ruleset.get("terms"))
+    _creation(check, ruleset.get("creation"))
+    _layout(check, ruleset.get("layout"))
+    _tables(check, tables, names, ruleset.get("creation"))
+    return check.errors, check.notes
+
+
+def _tables(check: _Check, tables: Dict, skills: List[str], creation: Any) -> None:
+    kin = tables.get("kin")
+    wanted = [r.get("name") for r in (creation or {}).get("kin") or [] if isinstance(r, dict)]
+    if check.need(isinstance(kin, dict) and kin, "tables.kin is missing"):
+        check.need(set(kin) == set(wanted),
+                   f"tables.kin must hold the same kin as creation.kin; differs: "
+                   f"{sorted(map(str, set(kin) ^ set(wanted)))}")
+        for name, entry in kin.items():
+            check.words((entry or {}).get("abilities"), f"kin '{name}'.abilities")
+            check.words((entry or {}).get("names"), f"kin '{name}'.names")
+
+    gear: List[str] = []
+    for key in ("weapons", "armor", "helmets", "aliases"):
+        check.need(isinstance(tables.get(key), dict), f"tables.{key}: an object (may be empty)")
+    for name, weapon in (tables.get("weapons") or {}).items():
+        check.need(isinstance(weapon, dict) and weapon.get("grip") and weapon.get("damage")
+                   and isinstance(weapon.get("features", []), list),
+                   f"weapons '{name}': grip, damage and a features list")
+    for key in ("armor", "helmets"):
+        for name, worn in (tables.get(key) or {}).items():
+            ok = (isinstance(worn, dict) and worn.get("name") and type(worn.get("rating")) is int
+                  and isinstance(worn.get("bane_on"), list))
+            if check.need(ok, f"{key} '{name}': name, a numeric rating and a bane_on list"):
+                unknown = [s for s in worn["bane_on"] if s != "ranged_attacks" and s not in skills]
+                check.need(not unknown, f"{key} '{name}': bane_on is not a skill: {unknown}")
+    for key in ("trinkets", "mounts"):
+        check.words(tables.get(key), f"tables.{key}", empty=True)
+    for key in ("weaknesses", "mementos", "appearances"):
+        rows = check.words(tables.get(key), f"tables.{key}")
+        if rows and len(rows) != 20:
+            check.notes.append(f"tables.{key} has {len(rows)} rows, not 20")
+    known = {n for key in ("weapons", "armor", "helmets") for n in (tables.get(key) or {})}
+    for alias, target in (tables.get("aliases") or {}).items():
+        check.need(target in known, f"aliases '{alias}': '{target}' is not a weapon or armor")
+
+    professions = tables.get("professions")
+    if not check.need(isinstance(professions, list) and professions
+                      and all(isinstance(p, dict) and p.get("name") for p in professions),
+                      "tables.professions: a non-empty list of named entries"):
+        return
+    check.unique([p["name"] for p in professions], "professions")
+    for p in professions:
+        where = f"profession '{p['name']}'"
+        schools = p.get("schools") or {}
+        allowed = set(skills) | set(schools)
+        lists = list(schools.values()) if schools else [p.get("skills")]
+        for listed in lists:
+            unknown = [s for s in check.words(listed, f"{where}.skills") if s not in allowed]
+            check.need(not unknown, f"{where}: not a listed skill: {unknown}")
+        check.words(p.get("abilities"), f"{where}.abilities", empty=bool(schools))
+        check.words(p.get("surnames"), f"{where}.surnames")
+        check.need(DICE.match(str(p.get("silver"))), f"{where}.silver: dice such as 1d6")
+        sets = p.get("gear")
+        if check.need(isinstance(sets, list) and len(sets) == 3,
+                      f"{where}.gear: three lists (rolls 1-2, 3-4, 5-6)"):
+            for items in sets:
+                gear += check.words(items, f"{where}.gear")
+
+    # Not an error: most gear is ordinary equipment. A misspelled weapon shows here.
+    aliases = tables.get("aliases") or {}
+    special = known | set(tables.get("trinkets") or []) | set(tables.get("mounts") or [])
+    plain = sorted({o for item in gear for o in item.split("/")
+                    if aliases.get(o, o) not in special})
+    if plain:
+        check.notes.append(f"packed as ordinary equipment - check no weapon or armor is among "
+                           f"them: {', '.join(plain)}")
+
+
+# ---------------------------------------------------------------- writing
+
+def _save(path: Path, data: Any) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+
+
+def write(draft: Dict[str, Any], campaign: Optional[Path] = None, private: Path = None,
+          replace: bool = False) -> Dict[str, Any]:
+    """Save a valid draft as the private tables and ruleset, and merge the ruleset
+    part into `campaign`. Existing files are only replaced with `replace`, and are
+    then kept as `.bak-<time>`."""
+    errors, notes = validate(draft)
+    if errors:
+        raise ValueError("the draft is not valid:\n  " + "\n  ".join(errors))
+    private = Path(private or PRIVATE)
+    tables_file, ruleset_file = private / "chargen.json", private / "ruleset.json"
+    campaign_file = Path(campaign) / "ruleset.json" if campaign else None
+    current = {}
+    if campaign_file and campaign_file.is_file():
+        current = json.loads(campaign_file.read_text(encoding="utf-8"))
+        resolution = current.get("resolution")
+        model = resolution.get("model") if isinstance(resolution, dict) else resolution
+        if model != ROLL_UNDER_MODEL:
+            campaign_file, current = None, {}
+    existing = [f for f in (tables_file, ruleset_file) if f.is_file()]
+    if current.get("skills"):
+        existing.append(campaign_file)
+    if existing and not replace:
+        raise ValueError("would overwrite " + ", ".join(str(f) for f in existing)
+                         + " (--replace keeps a copy and writes anyway)")
+    stamp = f"{datetime.now():%Y%m%d-%H%M%S}"
+    for path in existing:
+        shutil.copy2(path, path.with_name(f"{path.name}.bak-{stamp}"))
+
+    template = json.loads((KIT_DIR / "ruleset.json").read_text(encoding="utf-8"))
+    ruleset = {**template, **draft["ruleset"]}
+    _save(tables_file, draft["tables"])
+    _save(ruleset_file, ruleset)
+    written = [str(tables_file), str(ruleset_file)]
+    if campaign_file:
+        # The campaign keeps its own choices (name, push_rolls, signature systems).
+        _save(campaign_file, {**(current or template), **draft["ruleset"]})
+        written.append(str(campaign_file))
+    return {"written": written, "notes": notes}
+
+
+def main():
+    json_mode = wants_json()
+    parser = argparse.ArgumentParser(description="Dragonbane tables from your own rulebook")
+    sub = parser.add_subparsers(dest="action", required=True)
+    p = sub.add_parser("pages", help="PDF to one text file per page")
+    p.add_argument("pdf")
+    p = sub.add_parser("fonts", help="Font of each line on a page, for `layout`")
+    p.add_argument("pdf")
+    p.add_argument("page", type=int)
+    sub.add_parser("schema", help="The shape of a draft")
+    sub.add_parser("check", help="Validate draft files").add_argument("files", nargs="+")
+    p = sub.add_parser("write", help="Validate and save draft files")
+    p.add_argument("files", nargs="+")
+    p.add_argument("--replace", action="store_true")
+    args = parser.parse_args(strip_json_flag(sys.argv[1:]))
+
+    try:
+        if args.action == "schema":
+            print(json.dumps(SCHEMA, indent=2, ensure_ascii=False))
+            return
+        if args.action == "fonts":
+            lines = fonts(args.pdf, args.page)
+            emit({"lines": lines}, "\n".join(lines), json_mode)
+            return
+        if args.action == "pages":
+            result = write_pages(args.pdf)
+            emit(result, f"{result['pages']} pages in {result['folder']} (see index.txt)",
+                 json_mode)
+            return
+        draft = load_draft(args.files)
+        if args.action == "check":
+            errors, notes = validate(draft)
+            if errors:
+                raise ValueError("the draft is not valid:\n  " + "\n  ".join(errors))
+            emit({"valid": True, "notes": notes},
+                 "\n".join(["✓ valid"] + [f"  note: {n}" for n in notes]), json_mode)
+            return
+        campaign = CampaignManager("world-state").get_active_campaign_dir()
+        result = write(draft, campaign, replace=args.replace)
+        emit(result, "\n".join([f"wrote {f}" for f in result["written"]]
+                               + [f"note: {n}" for n in result["notes"]]), json_mode)
+    except (ValueError, subprocess.CalledProcessError) as e:
+        sys.exit(emit_error(e, json_mode))
+
+
+if __name__ == "__main__":
+    main()

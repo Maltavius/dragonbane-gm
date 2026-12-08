@@ -191,55 +191,61 @@ def test_capacity_rounds_half_strength_up(strength, capacity):
 
 # --- book parsers -----------------------------------------------------------------
 
+LAYOUT = {"kin_ability": "KNACK", "requirement": "Needs", "wp": "Willpower",
+          "ferocity": "Ferocity", "size": "Size", "movement": "Mov", "armor": "Armor",
+          "hp": "HP",
+          "fonts": {"heading": "Hideout", "symbol": "Zapf", "body": "Minion",
+                    "emphasis": "SemiBold"}}
+
 def _line(text, font="MinionPro-Regular", column=0, page=1, top=100.0, x0=62.0):
     return books.Line(page, column, top, x0, 10.0, font, text)
 
 
 def test_hero_and_kin_abilities():
     found = books.parse_abilities([
-        _line("PÅHITTAD KONST", "Hideout-Bold"),
-        _line("✦ Krav: Paddle FV 12", "ZapfDingbatsStd"),
-        _line("✦ Viljepoäng: 3", "ZapfDingbatsStd"),
-        _line("En påhittad be-"), _line("skrivning."),
-        _line("FÖRMÅGA: PLASK", "Hideout-Bold"),
-        _line("✦ Viljepoäng: —", "ZapfDingbatsStd"),
-        _line("Fördel i", "Hideout-Regular"),
-        _line("SIMMA alltid.", "Hideout-SemiBold"),
-        _line("NÄSTA RUBRIK", "Hideout-Bold"),
-    ])
+        _line("MADE-UP KNACK", "Hideout-Bold"),
+        _line("✦ Needs: Paddle 12", "ZapfDingbatsStd"),
+        _line("✦ Willpower: 3", "ZapfDingbatsStd"),
+        _line("An invented de-"), _line("scription."),
+        _line("KNACK: SPLASH", "Hideout-Bold"),
+        _line("✦ Willpower: —", "ZapfDingbatsStd"),
+        _line("A boon to", "Hideout-Regular"),
+        _line("PADDLE always.", "Hideout-SemiBold"),
+        _line("NEXT HEADING", "Hideout-Bold"),
+    ], LAYOUT)
     assert [(a['name'], a['kind'], a['requirement'], a['wp'], a['description']) for a in found] == [
-        ("Påhittad konst", "hero", "Paddle FV 12", 3, "En påhittad beskrivning."),
-        ("Plask", "kin", None, None, "Fördel i SIMMA alltid.")]
+        ("Made-up knack", "hero", "Paddle 12", 3, "An invented description."),
+        ("Splash", "kin", None, None, "A boon to PADDLE always.")]
 
 
 def _monster_page(page, title, table=True):
     lines = [books.Line(page, -1, 80, 200, 34, "Hideout-Black", title),
-             _line("Handlingskraft: 2 Storlek: Stor", "Hideout-Bold", 0, page, 500, 85),
-             _line("Förfl: 12 Skydd: — KP: 30", "Hideout-Bold", 0, page, 515, 85),
-             _line("Vingar: påhittade.", "Hideout-Bold", 0, page, 530, 85)]
+             _line("Ferocity: 2 Size: Large", "Hideout-Bold", 0, page, 500, 85),
+             _line("Movement: 12 Armor: — HP: 30", "Hideout-Bold", 0, page, 515, 85),
+             _line("Wings: invented.", "Hideout-Bold", 0, page, 530, 85)]
     if table:
         for n in range(1, 7):
-            lines.append(_line(f"{n} {title} hugg {n}! Text", "Hideout-Regular", 1, page,
+            lines.append(_line(f"{n} {title} bite {n}! Text", "Hideout-Regular", 1, page,
                                100 + n * 20, 325))
-            lines.append(_line("fortsätter här.", "Hideout-Regular", 1, page, 110 + n * 20, 337))
+            lines.append(_line("goes on here.", "Hideout-Regular", 1, page, 110 + n * 20, 337))
     return lines
 
 
 def test_monster_stat_block_and_attack_table():
-    monsters, problems = books.parse_monsters(_monster_page(1, "ODJUR"))
+    monsters, problems = books.parse_monsters(_monster_page(1, "BEAST"), LAYOUT)
     assert problems == []
     m = monsters[0]
     assert (m['name'], m['ferocity'], m['size'], m['movement'], m['armor'],
-            m['hp']) == ("Odjur", 2, "Stor", "12", None, 30)
-    assert m['abilities'] == "Vingar: påhittade."
-    assert len(m['attacks']) == 6 and m['attacks'][0]['text'] == "Text fortsätter här."
+            m['hp']) == ("Beast", 2, "Large", "12", None, 30)
+    assert m['abilities'] == "Wings: invented."
+    assert len(m['attacks']) == 6 and m['attacks'][0]['text'] == "Text goes on here."
 
 
 def test_an_unreadable_table_does_not_shift_the_others():
-    lines = _monster_page(1, "ETT", table=False) + _monster_page(2, "TVÅ") + _monster_page(3, "TRE")
-    monsters, problems = books.parse_monsters(lines)
+    lines = _monster_page(1, "ONE", table=False) + _monster_page(2, "TWO") + _monster_page(3, "SIX")
+    monsters, problems = books.parse_monsters(lines, LAYOUT)
     assert [(m['name'], m['attacks'][0]['name']) for m in monsters] == [
-        ("Två", "TVÅ hugg 1"), ("Tre", "TRE hugg 1")]
+        ("Two", "TWO bite 1"), ("Six", "SIX bite 1")]
     assert problems == [{"page": 1, "problem": "no attack table"}]
 
 

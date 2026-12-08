@@ -34,7 +34,7 @@ INVENTED = {
          "schools": {"Hexing": ["Hexing", "Twirling", "Sidestep", "Paddle", "Perching",
                                 "Fibbing", "Tiptoe"]}},
     ],
-    "weapons": {"Blade": {"grip": "1h"}, "Club": {"grip": "1h"}},
+    "weapons": {"Blade": {"grip": "1h", "damage": "D8"}, "Club": {"grip": "1h", "damage": "D8"}},
     "aliases": {}, "helmets": {}, "trinkets": [], "mounts": [],
     "armor": {"Mail": {"name": "Mail", "rating": 2, "bane_on": ["Tiptoe"]}},
     "weaknesses": ["w"] * 20, "mementos": ["m"] * 20, "appearances": ["u"] * 20,

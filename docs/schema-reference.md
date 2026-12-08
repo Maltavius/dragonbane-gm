@@ -531,6 +531,11 @@ written on the sheet as its term; both the term and the id are recognised. Skill
 are `{name, attribute, ranged?}` with an English attribute id, and `ability_effects`
 entries are `{ability, skill, effect: "boon" | "bane"}`.
 
+`ruleset.json` → `layout` tells the PDF parser what to look for: the heading words
+`kin_ability`, `requirement`, `wp`, `ferocity`, `size`, `movement` (its start is enough),
+`armor`, `hp`, and `fonts: {heading, symbol, body, emphasis}` as parts of font names.
+`gm-extract.sh tables-schema` prints the whole shape of what comes from the book.
+
 ## last-roll.json
 
 The PC's latest `d20-roll-under` roll, written by `lib/roll_under.py` and read when it is
