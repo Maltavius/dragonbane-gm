@@ -17,6 +17,31 @@ Pick either. The persistence, the custom rulebook, the living world, the dying-a
 
 ---
 
+## 🐉 Dragonbane / Drakar och Demoner (work in progress)
+
+The goal of this branch is to make **Dragonbane** (Swedish: *Drakar och Demoner*) a supported system, played from **your own PDFs, in their language**. The repository should hold only the mechanics; names, tables and stat blocks should be read from the books you own. This is an unofficial project, and no rulebooks are included.
+
+**Works today** (with the Swedish edition):
+
+- d20 roll-under with boons, banes, pushing, opposed rolls and death rolls, with your own physical dice if you like
+- Advancement through skill marks instead of levels and XP
+- Initiative cards and monster attack tables
+- Character creation that rolls and calculates while you choose
+- Abilities and monsters read straight from your PDFs
+- `rules-master`, `monster-manual` and `gear-master` that follow the active ruleset instead of D&D 5e
+
+**Not done yet:**
+
+- **Other languages.** The PDF parser, several commands, data keys and printed messages are Swedish.
+- **Creation and equipment tables.** Nothing generates them from your PDF yet, so a fresh clone cannot create characters or look up gear.
+- **Magic.** Spells are free text, and `spell-caster` still only knows D&D 5e.
+- **Equipment changes.** No command updates the weapons, armor or helmet on a sheet.
+- **Prices and loot.** No price list is read in, and `loot-dropper` is D&D 5e only.
+
+Tests run locally with `uv run pytest`; the project uses no CI.
+
+---
+
 ## The harness in one picture
 
 ```
