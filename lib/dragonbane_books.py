@@ -26,6 +26,7 @@ from world_kit import WorldKit
 
 FOOTER_TOP = 735
 TITLE_SIZE = 20
+GUTTER = 12            # a wider gap in a line is the space between the columns
 
 
 class Line(NamedTuple):
@@ -36,6 +37,7 @@ class Line(NamedTuple):
     size: float
     font: str
     text: str
+    wide: bool = False  # whole-page reading: runs unbroken across both columns
 
 
 def read_lines(path: str, pages: List[int] = None, columns: bool = True) -> List[Line]:
@@ -48,7 +50,13 @@ def read_lines(path: str, pages: List[int] = None, columns: bool = True) -> List
         for number, page in enumerate(pdf.pages, 1):
             if pages and number not in pages:
                 continue
-            big = page.filter(lambda o: o.get("object_type") == "char" and o["size"] >= TITLE_SIZE)
+            # A hidden hyphenation point can leave a space under the next letter.
+            starts = [(c["x0"], c["top"]) for c in page.chars
+                      if c["size"] >= TITLE_SIZE and c["text"].strip()]
+            big = page.filter(lambda o: o.get("object_type") == "char" and o["size"] >= TITLE_SIZE
+                              and (o["text"].strip() or not any(
+                                  abs(x - o["x0"]) < 1 and abs(top - o["top"]) < 1
+                                  for x, top in starts)))
             parts = [(-1, big)]
             middle = page.width / 2
             boxes = (((0, 0, middle, page.height), (middle, 0, page.width, page.height))
@@ -62,8 +70,12 @@ def read_lines(path: str, pages: List[int] = None, columns: bool = True) -> List
                     if raw["top"] >= FOOTER_TOP:
                         continue
                     char = raw["chars"][0]
+                    chars = raw["chars"]
+                    wide = (not columns and column >= 0
+                            and raw["x0"] < middle < raw["x1"]
+                            and all(b["x0"] - a["x1"] < GUTTER for a, b in zip(chars, chars[1:])))
                     lines.append(Line(number, column, raw["top"], raw["x0"], char["size"],
-                                      char["fontname"].split("+")[-1], raw["text"].strip()))
+                                      char["fontname"].split("+")[-1], raw["text"].strip(), wide))
     return lines
 
 
@@ -133,19 +145,35 @@ def _ability(lines: List[Line], start: int, name: str, kind: str, body_font: str
 
 # ---------------------------------------------------------------- monsters
 
-ATTACK_ROW = re.compile(r"^([1-6])\s+(\S.*)$")
+# One face, or a range of them ("3–4") that share an attack.
+ATTACK_ROW = re.compile(r"^([1-6])(?:\s*[–-]\s*([1-6]))?\s+(\S.*)$")
 
 
-def parse_monsters(lines: List[Line], layout: Dict[str, Any]):
+def parse_monsters(lines: List[Line], layout: Dict[str, Any], whole: List[Line] = ()):
     """(monsters, problems). A monster is a stat block plus its D6 attack table,
-    named by the latest page title. `problems` lists pages that did not add up."""
-    titles: Dict[int, str] = {}
+    named by the latest page title. `problems` lists pages that did not add up.
+    `whole` is the same book read without columns, for tables as wide as the page."""
+    titles, last = {}, {}
     for line in lines:
-        if line.column == -1:
-            titles[line.page] = _join([titles.get(line.page, ""), line.text])
+        if line.column != -1:
+            continue
+        # Only the page's first title names the monster; a title may wrap, but one
+        # further down heads something else.
+        if line.page in last and line.top - last[line.page] > 2 * line.size:
+            continue
+        before = titles.get(line.page, "")
+        titles[line.page] = (before[:-1] + line.text.replace("\xad", "") if before.endswith("\xad")
+                             else _join_title(before, line.text))
+        last[line.page] = line.top
+    titles = {page: text.replace("\xad", "").strip() for page, text in titles.items()}
 
     blocks = _stat_blocks(lines, layout)
     tables = _attack_tables(lines, layout)
+    # A page-wide table is cut in half by the column reading: take the whole one.
+    wide = [t for t in _attack_tables(whole, layout) if t["wide"]]
+    pages = {t["page"] for t in wide}
+    tables = sorted([t for t in tables if t["page"] not in pages] + wide,
+                    key=lambda t: t["page"])
     # Same page first, for every block, before anyone borrows a neighbouring
     # page: otherwise one unreadable table shifts all the following ones.
     pairs: Dict[int, int] = {}
@@ -172,6 +200,11 @@ def parse_monsters(lines: List[Line], layout: Dict[str, Any]):
     problems += [{"page": table["page"], "problem": "attack table without stat block"}
                  for t, table in enumerate(tables) if t not in pairs.values()]
     return monsters, problems
+
+
+def _join_title(before: str, text: str) -> str:
+    # Keep a trailing soft hyphen so the next line can close the word.
+    return f"{before} {text}" if before else text
 
 
 def _stat_blocks(lines: List[Line], layout: Dict[str, Any]) -> List[Dict[str, Any]]:
@@ -218,35 +251,50 @@ def _stat_blocks(lines: List[Line], layout: Dict[str, Any]) -> List[Dict[str, An
 
 
 def _attack_tables(lines: List[Line], layout: Dict[str, Any]) -> List[Dict[str, Any]]:
-    """Runs of rows numbered 1..6 whose first row names an attack with '!'."""
-    tables, rows, number_x = [], [], 0.0
+    """Runs of rows covering 1..6 whose first row names an attack with '!'.
+    A row indented under another row (a table inside an attack) is its text."""
+    emphasis = layout["fonts"]["emphasis"]
+    tables, rows, number_x, column = [], [], 0.0, 0
+
+    def faces() -> int:
+        return rows[-1]["faces"][-1] if rows else 0
 
     def close():
         nonlocal rows
-        if len(rows) == 6 and "!" in _join(rows[0]["text"]):
+        # Event tables use ranges too: with ranges, every row must name an attack.
+        named = rows if any(len(row["faces"]) > 1 for row in rows) else rows[:1]
+        if faces() == 6 and all("!" in _join(row["text"]) for row in named):
             attacks = []
             for row in rows:
                 text = _join(row["text"])
                 name, mark, rest = text.partition("!")
-                attacks.append({"d6": row["d6"], "name": name.strip() if mark else "",
-                                "text": (rest if mark else text).strip()})
-            tables.append({"page": rows[0]["page"], "attacks": attacks})
+                attacks += [{"d6": face, "name": name.strip() if mark else "",
+                             "text": (rest if mark else text).strip()}
+                            for face in row["faces"]]
+            tables.append({"page": rows[0]["page"], "attacks": attacks,
+                           "wide": any(row["wide"] for row in rows)})
         rows = []
 
     for line in lines:
         if line.column < 0 or layout["fonts"]["heading"] not in line.font:
             continue
         row = ATTACK_ROW.match(line.text)
-        if row and int(row.group(1)) == 1:
-            close()
-            rows = [{"d6": 1, "page": line.page, "text": [row.group(2)]}]
-            number_x = line.x0
-        elif row and rows and int(row.group(1)) == len(rows) + 1:
-            rows.append({"d6": len(rows) + 1, "page": line.page, "text": [row.group(2)]})
-            number_x = line.x0
+        if rows and (line.page, line.column) == (rows[-1]["page"], column) \
+                and number_x + 10 < line.x0 < number_x + 60:
+            if row or "Bold" not in line.font or emphasis in line.font:
+                rows[-1]["text"].append(line.text)
+            continue
+        first = int(row.group(1)) if row else 0
+        if row and (first == 1 or (rows and first == faces() + 1)):
+            if first == 1:
+                close()
+            rows.append({"faces": list(range(first, int(row.group(2) or first) + 1)),
+                         "page": line.page, "text": [row.group(3)], "wide": line.wide})
+            number_x, column = line.x0, line.column
         elif rows and line.x0 > number_x + 5 and line.page - rows[-1]["page"] <= 1 \
-                and "Bold" not in line.font:
+                and ("Bold" not in line.font or emphasis in line.font):
             rows[-1]["text"].append(line.text)
+            rows[-1]["wide"] = rows[-1]["wide"] or line.wide
     close()
     return tables
 
@@ -530,7 +578,7 @@ def write(kind: str, pdfs: List[str], world_state_dir: str = None) -> Dict[str, 
             raise ValueError(f"no such file: {pdf}")
         lines = read_lines(pdf)
         if kind == "monsters":
-            entries, problems = parse_monsters(lines, layout)
+            entries, problems = parse_monsters(lines, layout, read_lines(pdf, columns=False))
         else:
             entries, problems = parse_abilities(lines, layout), []
         for entry in entries:

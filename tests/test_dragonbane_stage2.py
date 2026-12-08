@@ -249,6 +249,55 @@ def test_an_unreadable_table_does_not_shift_the_others():
     assert problems == [{"page": 1, "problem": "no attack table"}]
 
 
+def _table_page(*rows):
+    """A stat block with an invented attack table given as (text, x0) rows."""
+    return _monster_page(1, "BEAST", table=False) + [
+        _line(text, "Hideout-Regular", 1, 1, 100 + n * 12, x0)
+        for n, (text, x0) in enumerate(rows)]
+
+
+def test_a_range_of_faces_shares_one_attack():
+    monsters, problems = books.parse_monsters(
+        _table_page(("1–2 Swirl! One.", 325), ("3-4 Dive! Two.", 325), ("5–6 Nip! Three.", 325)),
+        LAYOUT)
+    assert problems == []
+    assert [(a['d6'], a['name']) for a in monsters[0]['attacks']] == [
+        (1, "Swirl"), (2, "Swirl"), (3, "Dive"), (4, "Dive"), (5, "Nip"), (6, "Nip")]
+
+
+def test_a_table_inside_an_attack_is_its_text():
+    rows = [("1 Roar! A.", 325), ("2 Curse! Roll:", 325)]
+    rows += [(f"{n} Inner {n}.", 349) for n in range(1, 7)]
+    rows += [(f"{n} Hit {n}! B.", 325) for n in range(3, 7)]
+    monsters, _ = books.parse_monsters(_table_page(*rows), LAYOUT)
+    attacks = monsters[0]['attacks']
+    assert len(attacks) == 6 and attacks[1]['text'].endswith("Inner 6.")
+
+
+def test_a_line_starting_with_small_caps_stays_in_the_attack():
+    lines = _table_page(*[(f"{n} Hit {n}! Until", 325) for n in range(1, 7)])
+    lines.append(_line("HP is gone.", "Hideout-SemiBold", 1, 1, 500, 337))
+    monsters, _ = books.parse_monsters(lines, LAYOUT)
+    assert monsters[0]['attacks'][5]['text'] == "Until HP is gone."
+
+
+def test_a_page_wide_table_is_read_whole():
+    halves = _table_page(*[(f"{n} Hit {n}! Left half", 72) for n in range(1, 7)])
+    whole = [books.Line(1, 0, 100 + n * 12, 72, 9.0, "Hideout-Regular",
+                        f"{n} Hit {n}! Left half right half", True) for n in range(1, 7)]
+    monsters, _ = books.parse_monsters(halves, LAYOUT, whole)
+    assert monsters[0]['attacks'][0]['text'] == "Left half right half"
+
+
+def test_a_hyphenated_title_is_one_word_and_a_later_title_is_ignored():
+    lines = _monster_page(1, "BEAST")[1:] + [
+        books.Line(1, -1, 40, 100, 34, "Hideout-Black", "CAVE\xad"),
+        books.Line(1, -1, 76, 100, 34, "Hideout-Black", "WORM"),
+        books.Line(1, -1, 470, 100, 34, "Hideout-Black", "OTHER THINGS")]
+    monsters, _ = books.parse_monsters(lines, LAYOUT)
+    assert monsters[0]['name'] == "Caveworm"
+
+
 def test_the_first_source_wins_on_duplicate_names():
     first, second = {"name": "Giantspider", "hp": 1}, {"name": "Giants Pider", "hp": 2}
     assert books.merge_by_name([[first], [second]]) == [first]

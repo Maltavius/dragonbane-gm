@@ -449,7 +449,7 @@ def try_layout(draft: Dict[str, Any], pdfs: List[str]) -> Tuple[List[str], List[
             raise ValueError(f"no such file: {pdf}")
         lines = read_lines(pdf)
         abilities += parse_abilities(lines, layout)
-        found, problems = parse_monsters(lines, layout)
+        found, problems = parse_monsters(lines, layout, read_lines(pdf, columns=False))
         monsters += found
         pages += [f"{Path(pdf).name} p.{p['page']} ({p['problem']})" for p in problems]
     return layout_errors(draft, abilities, monsters), (

@@ -173,19 +173,27 @@ class DragonbaneCombat(CombatManager):
             raise ValueError(f"'{name}' is not a monster in this fight")
         if not self._standing(c):
             raise ValueError(f"{c['name']} is down")
+        by_face = {a['d6']: a for a in c['attacks']}
+
+        def repeats(face):
+            # Several faces may share one attack, so compare the attack itself.
+            last = by_face.get(c.get('last_attack'))
+            return last is not None and \
+                (by_face[face]['name'], by_face[face]['text']) == (last['name'], last['text'])
+
         if choose is not None:
             if choose not in range(1, 7):
                 raise ValueError("choose an attack from 1 to 6")
-            if choose == c.get('last_attack'):
+            if repeats(choose):
                 raise ValueError("a monster never repeats an attack twice in a row")
             rolled, number = None, choose
         else:
             rolled = number = _roller.roll('1d6')['total']
-            if number == c.get('last_attack'):
+            while repeats(number):
                 number = number % 6 + 1
         c['last_attack'] = number
         self._save(data)
-        found = next(a for a in c['attacks'] if a['d6'] == number)
+        found = by_face[number]
         return {'monster': c['name'], 'rolled': rolled, **found}
 
     def header(self) -> str:
