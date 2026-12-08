@@ -1,7 +1,7 @@
 {
   "statusLine": {
     "type": "command",
-    "command": "bash tools/gm-statusline.sh"
+    "command": "bash \"${CLAUDE_PROJECT_DIR:-.}/tools/gm-statusline.sh\""
   },
   "hooks": {
     "PostToolUse": [
@@ -10,7 +10,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bash .claude/hooks/post-tool-state-log.sh"
+            "command": "bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/post-tool-state-log.sh\""
           }
         ]
       }
@@ -20,7 +20,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bash .claude/hooks/session-autosave.sh"
+            "command": "bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/session-autosave.sh\""
           }
         ]
       }
