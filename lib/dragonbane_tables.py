@@ -41,6 +41,7 @@ GEAR_KEYS = ("weapons", "armor", "helmets", "aliases")
 LAYOUT_WORDS = ("kin_ability", "requirement", "wp", "ferocity", "size", "movement",
                 "armor", "hp")
 LAYOUT_FONTS = ("heading", "symbol", "body", "emphasis")
+TREASURE_WORDS = ("value", *COIN_IDS)     # on the treasure cards
 
 SCHEMA = {
     "ruleset": {
@@ -54,8 +55,9 @@ SCHEMA = {
             "coins": {c: "<short coin name>" for c in COIN_IDS},
             "dice": {"letter": "<die letter, as in 'D6'>", "dragon": "<book's word for rolling 1>",
                      "demon": "<book's word for rolling 20>"},
-            "items": {"backpack": "<word in the gear lists>", "ration": "<word in the gear lists>",
-                      "magic": "<book's word for magic, written among a mage's abilities>"},
+            "items": {"backpack": "<word in the gear lists>", "ration": "<word after a ration count>",
+                      "magic": "<book's word for magic, written among a mage's abilities>",
+                      "bandage": "<word for bandages in the gear lists>"},
             "session_questions": ["<one end-of-session question>"],
             "time": {i: "<book's word>" for i in REST_IDS + SHIFT_IDS},
             "ui": dict(UI),
@@ -73,7 +75,11 @@ SCHEMA = {
         "layout": {
             **{k: "<heading word in the PDF>" for k in LAYOUT_WORDS},
             "fonts": {k: "<part of a font name, see `fonts`>" for k in LAYOUT_FONTS},
-            "spells": {k: "<word in the PDF, for spells>" for k in SPELL_WORDS},
+            "spells": {**{k: "<word in the PDF, for spells>" for k in SPELL_WORDS},
+                       "reactive": "<casting time of a reactive spell, as printed>"},
+            "ferocity_short": "<ferocity heading as boxed stat blocks abbreviate it>",
+            "treasure": {"value": "<label before a card's value>",
+                         **{c: "<coin word on the cards>" for c in COIN_IDS}},
         },
     },
     "tables": {
@@ -109,6 +115,9 @@ NOTES = """Notes on the fields:
 - creation.damage_bonus: the die as printed, without '+'; null for none.
 - terms.coins: what the book writes after an amount.
 - terms.ui: translate every key. Where the book has a word for it, use that word.
+- terms.items.ration: the one word right after the number in the gear lists, even when it
+  is not the word for a ration: in '8 trail biscuits' it is `trail`.
+- terms.items.bandage: any part of the gear line that identifies bandages.
 - professions.abilities: several entries mean the player chooses one.
 - professions.schools: keyed by the school's skill name (not the mage's title); each list
   holds that school too. Schools are not listed in `skills`.
@@ -128,7 +137,11 @@ NOTES = """Notes on the fields:
 - Give `body` and `emphasis` as widely as they hold: `Minion` also covers its italic,
   `SemiBold` every family's. A full font name cuts texts short.
 - layout.spells.mishaps: the column heading of the mishap table, the words after 'D20',
-  not the chapter heading."""
+  not the chapter heading.
+- Optional, leave out what the books do not have: layout.spells.reactive (without it a
+  reactive spell is not stopped from being cast straight from the spellbook),
+  layout.ferocity_short (adventures with boxed stat blocks), layout.treasure (a sheet of
+  treasure cards: `value` starts the text of a card worth coins)."""
 
 
 # ---------------------------------------------------------------- reading the PDF
@@ -309,6 +322,13 @@ def _layout(check: _Check, layout: Any) -> None:
     used = layout.get("fonts") if isinstance(layout.get("fonts"), dict) else {}
     for key in LAYOUT_FONTS:
         check.need(isinstance(used.get(key), str) and used.get(key), f"layout.fonts.{key}: a text")
+    short = layout.get("ferocity_short")
+    check.need(short is None or isinstance(short, str) and short, "layout.ferocity_short: a text")
+    cards = layout.get("treasure")
+    check.need(cards is None or isinstance(cards, dict) and cards.get("value")
+               and set(cards) <= set(TREASURE_WORDS)
+               and all(isinstance(v, str) and v for v in cards.values()),
+               f"layout.treasure: texts for {', '.join(TREASURE_WORDS)} (`value` is needed)")
     if "spells" not in layout:
         check.notes.append("no layout.spells: spells cannot be read from the PDFs")
         return
@@ -316,6 +336,12 @@ def _layout(check: _Check, layout: Any) -> None:
     for key in SPELL_WORDS:
         check.need(isinstance(words.get(key), str) and words.get(key),
                    f"layout.spells.{key}: a text")
+    if "reactive" not in words:
+        check.notes.append("no layout.spells.reactive: reactive spells can be cast from "
+                           "the spellbook")
+    else:
+        check.need(isinstance(words["reactive"], str) and words["reactive"],
+                   "layout.spells.reactive: a text")
 
 
 def _texts(value: Any):
@@ -362,6 +388,7 @@ def validate(draft: Dict[str, Any]) -> Tuple[List[str], List[str]]:
     _layout(check, ruleset.get("layout"))
     coins = (ruleset.get("terms") or {}).get("coins") or {}
     _tables(check, tables, names, ruleset.get("creation"), [*COIN_IDS, *coins.values()])
+    _item_words(check, ruleset.get("terms"), tables)
     return check.errors, check.notes
 
 
@@ -442,6 +469,30 @@ def _tables(check: _Check, tables: Dict, skills: List[str], creation: Any,
     if plain:
         check.notes.append(f"packed as ordinary equipment - check no weapon or armor is among "
                            f"them: {', '.join(plain)}")
+
+
+def _item_words(check: _Check, terms: Any, tables: Dict) -> None:
+    """The words the tools look for on a sheet's gear lines."""
+    terms = terms if isinstance(terms, dict) else {}
+    items = terms.get("items") if isinstance(terms.get("items"), dict) else {}
+    missing = [k for k in DEFAULTS["items"] if k not in items]
+    if items and missing:
+        check.notes.append(f"terms.items lacks {', '.join(missing)}: the English word is used")
+    ration = str(items.get("ration") or DEFAULTS["items"]["ration"]).casefold()
+    letter = str((terms.get("dice") or {}).get("letter") or DEFAULTS["dice"]["letter"])
+    counted = re.compile(rf"^(?:\d*[d{re.escape(letter)}])?\d+\s+(.+)$", re.IGNORECASE)
+    lines = [str(item) for p in tables.get("professions") or [] if isinstance(p, dict)
+             for part in p.get("gear") or [] if isinstance(part, list) for item in part]
+    # Encumbrance and meals read the word that follows the count, and no other.
+    later = sorted({line for line in lines for found in [counted.match(line)]
+                    if found and ration in found.group(1).casefold()
+                    and not found.group(1).casefold().startswith(ration)})
+    check.need(not later and " " not in ration,
+               f"terms.items.ration must be the one word right after the number: {later or ration}")
+    after = [found.group(1) for found in map(counted.match, lines) if found]
+    if after and not any(text.casefold().startswith(ration) for text in after):
+        check.notes.append(f"no counted gear line starts with terms.items.ration '{ration}' "
+                           f"after its number: {', '.join(sorted(set(after)))}")
 
 
 # ---------------------------------------------------------------- trying the layout

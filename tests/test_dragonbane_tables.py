@@ -17,9 +17,9 @@ from lib.schemas import validate_character
 from test_dragonbane_chargen import INVENTED, TEMPLATE
 
 RULES = json.loads(TEMPLATE.read_text(encoding="utf-8"))
-LAYOUT = {**{k: "Word" for k in SCHEMA["ruleset"]["layout"] if k not in ("fonts", "spells")},
-          **{part: {k: "Font" for k in SCHEMA["ruleset"]["layout"][part]}
-             for part in ("fonts", "spells")}}
+NESTED = ("fonts", "spells", "treasure")
+LAYOUT = {**{k: "Word" for k in SCHEMA["ruleset"]["layout"] if k not in NESTED},
+          **{part: {k: "Font" for k in SCHEMA["ruleset"]["layout"][part]} for part in NESTED}}
 
 
 def draft():
@@ -77,6 +77,43 @@ def _broken(path, value):
 def test_what_is_wrong_is_named(path, value, error):
     errors, _ = validate(_broken(path, value))
     assert any(error in e for e in errors), errors
+
+
+@pytest.mark.parametrize("path,value,error", [
+    (("ruleset", "layout"), {**LAYOUT, "treasure": {"gold": "m"}}, "layout.treasure"),
+    (("ruleset", "layout"), {**LAYOUT, "ferocity_short": ""}, "layout.ferocity_short"),
+    (("ruleset", "layout"), {**LAYOUT, "spells": {**LAYOUT["spells"], "reactive": 1}},
+     "layout.spells.reactive"),
+    (("ruleset", "terms"), {"items": {"ration": "ration"}, "session_questions": ["q"]},
+     "right after the number"),
+    (("ruleset", "terms"), {"items": {"ration": "trail biscuit"}, "session_questions": ["q"]},
+     "right after the number"),
+])
+def test_a_wrong_optional_or_item_word_is_named(path, value, error):
+    data = _broken(path, value)
+    data["tables"] = copy.deepcopy(data["tables"])
+    data["tables"]["professions"][0]["gear"][0] = ["D6 trail rations"]
+    errors, _ = validate(data)
+    assert any(error in e for e in errors), errors
+
+
+def test_optional_words_may_be_left_out_and_missing_item_words_are_noted():
+    data = draft()
+    layout = data["ruleset"]["layout"]
+    del layout["treasure"], layout["ferocity_short"], layout["spells"]["reactive"]
+    data["ruleset"]["terms"]["items"] = {"ration": "trail"}
+    data["tables"]["professions"][0]["gear"][0] = ["D6 trail rations"]
+    errors, notes = validate(data)
+    assert errors == []
+    assert any("bandage" in n for n in notes) and any("reactive" in n for n in notes)
+
+
+def test_a_ration_word_no_gear_line_counts_is_noted():
+    data = draft()
+    data["tables"] = copy.deepcopy(data["tables"])
+    data["tables"]["professions"][0]["gear"][0] = ["D6 trail rations"]
+    data["ruleset"]["terms"]["items"] = {"ration": "supper"}
+    assert any("supper" in n for n in validate(data)[1])
 
 
 def test_the_schema_skeleton_shows_every_part_a_draft_needs():
