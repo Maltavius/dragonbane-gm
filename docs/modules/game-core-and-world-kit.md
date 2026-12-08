@@ -182,6 +182,14 @@ the GM's to judge. Whether gear is metal comes from the sheet's row, else from t
 gear tables (`gm-extract.sh tables-metal` marks them); pieces that neither marks are listed in `metal_unknown`. `"magic_mishaps": true` in `ruleset.json` rolls the
 mishap table from `spells.json` on a demon.
 
+## Travel and survival
+
+`gm-time.sh travel|eat|cold|warm|expose|sickness|light|douse|flicker`
+(`lib/dragonbane_survival.py`) keeps marching shifts, food, cold, disease and light sources.
+What stops healing sits on the sheet in `afflictions` and the rests respect it; a new day
+asks who ate, and lit sources roll each stretch. Skill names are given on the command line.
+`gm-roll.sh aid` is first aid: a bandage per try, a bane without.
+
 ## Treasure cards
 
 `gm-extract.sh write-treasure <pdf>` reads a 4 x 4 card sheet into the campaign's

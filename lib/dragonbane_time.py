@@ -7,13 +7,15 @@ The campaign's place in the day is `campaign-overview.json` -> `clock`. Rounds a
 too short to move it. When a shift ends, everyone may take a round rest and a
 stretch rest again, those who did not sleep have been awake one more shift, and
 the world moves (threat clocks and consequences). The calendar date is free text,
-so a new day is reported for the GM to write with `gm-time.sh`. Sheet rules only:
-hunger, cold, disease and whether a place is safe are the GM's to judge.
+so a new day is reported for the GM to write with `gm-time.sh`. A new day
+asks who has eaten, and burning light sources may go out each stretch. Travel, cold and
+disease are in dragonbane_survival.py; whether a place is safe is the GM's to judge.
 """
 
 import argparse
 import contextlib
 import io
+import re
 import sys
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence
@@ -103,6 +105,11 @@ class Clock:
         report: Dict[str, Any] = {'passed': f"{amount} {self.terms.time(kind)}",
                                   'now': self.terms.time(shift),
                                   'shifts_ended': passed, 'notes': []}
+        report['notes'] += self._burn({'round': 0, 'stretch': amount,
+                                       'shift': amount * STRETCHES_PER_SHIFT}[kind])
+        if index >= len(SHIFT_IDS):
+            for member in self.party():
+                report['notes'] += self._day_end(member, index // len(SHIFT_IDS))
         if passed:
             for member in self.party():
                 report['notes'] += self._shift_end(member, passed, member in slept)
@@ -140,6 +147,100 @@ class Clock:
         sheet._update_sheet(**fields)
         return notes
 
+    def _save_lights(self, lights: List[Dict[str, Any]]) -> None:
+        overview = self._overview()
+        overview['lights'] = lights
+        if not self.json_ops.save_json(OVERVIEW, overview):
+            raise ValueError(f"could not save {OVERVIEW}")
+
+    def _burn(self, stretches: int) -> List[str]:
+        """Each stretch every lit source rolls its die; a one puts it out, and it
+        is spent after a shift."""
+        lights = self._overview().get('lights') or []
+        if not lights or not stretches:
+            return []
+        kept, notes = [], []
+        for light in lights:
+            burnt = light.get('stretches', 0)
+            for _ in range(stretches):
+                burnt += 1
+                if burnt >= STRETCHES_PER_SHIFT or DiceRoller().roll(f"1d{light['die']}")['total'] == 1:
+                    notes.append(self.terms.ui('light_out', name=light['name']))
+                    break
+            else:
+                kept.append({**light, 'stretches': burnt})
+        self._save_lights(kept)
+        return notes
+
+    def _day_end(self, member: Optional[str], days: int) -> List[str]:
+        """Hunger and the day's marching. Who ate nothing for a day starves."""
+        sheet = self._sheet(member)
+        char = sheet._pc()
+        notes, afflictions = [], dict(char.get('afflictions') or {})
+        fed = char.get('fed', True)
+        hp = char.get('hp') or {}
+        hungry = days - 1 if fed else days
+        if hungry:
+            afflictions['starving'] = True
+            current = max(0, hp.get('current', 0) - hungry)
+            hp = {**hp, 'current': current}
+            notes.append(f"{char.get('name')}: {self.terms.ui('starving')} → {current}/{hp.get('max')}")
+        if afflictions.get('sick'):
+            notes.append(f"{char.get('name')}: {self.terms.ui('sickness_due')}")
+        fields = {'fed': False, 'march_shifts': 0, 'afflictions': afflictions}
+        if hungry:
+            fields['hp'] = hp
+        sheet._update_sheet(**fields)
+        return notes
+
+    def _people(self, who: Sequence[str], party: bool) -> List[Optional[str]]:
+        if party:
+            return self.party()
+        return list(dict.fromkeys(self._member(n) for n in who or [None]))
+
+    def _set(self, member: Optional[str], key: str, value: Any) -> None:
+        sheet = self._sheet(member)
+        found = dict(sheet._pc().get("afflictions") or {})
+        if value:
+            found[key] = value
+        else:
+            found.pop(key, None)
+        sheet._update_sheet(afflictions=found)
+
+    # --- food ---
+    def eat(self, who: Sequence[str] = (), party: bool = False,
+            other: bool = False) -> Dict[str, Any]:
+        """One ration each, from their own pack; it ends starvation. With `other`
+        they ate something else (a catch, a meal at an inn): packs are untouched."""
+        word = self.terms.item("ration").casefold()
+        people = self._people(who, party)
+        if other:
+            for member in people:
+                self._sheet(member)._update_sheet(fed=True)
+                self._set(member, "starving", None)
+            return {"fed": [self._sheet(m)._pc().get("name") for m in people]}
+        meals = []
+        for member in people:
+            char = self._sheet(member)._pc()
+            packed = list(char.get("equipment") or [])
+            found = next((i for i, line in enumerate(packed)
+                          if re.match(rf"\s*\d+\s+{re.escape(word)}", str(line).casefold())), None)
+            if found is None:
+                raise ValueError(f"{char.get('name')} has no {word}")
+            meals.append((member, char, packed, found))
+        eaten = []
+        for member, char, packed, index in meals:
+            count, rest = re.match(r"\s*(\d+)(.*)", packed[index]).groups()
+            left = int(count) - 1
+            if left:
+                packed[index] = f"{left}{rest}"
+            else:
+                del packed[index]
+            self._sheet(member)._update_sheet(equipment=packed, fed=True)
+            self._set(member, "starving", None)
+            eaten.append(f"{char.get('name')}: {left}")
+        return {"eaten": eaten}
+
     def sync(self) -> None:
         """After the time was written by hand: a new shift or date gives the rests
         back. Nobody is counted as more or less awake."""
@@ -163,12 +264,15 @@ class Clock:
 
     def rest(self, unit: str, who: Sequence[Optional[str]] = (None,),
              care: Sequence[str] = (), heal: Sequence[str] = (),
-             hp_dice: Sequence[int] = (), wp_die: int = None) -> Dict[str, Any]:
+             hp_dice: Sequence[int] = (), wp_die: int = None,
+             eat: bool = False) -> Dict[str, Any]:
         """A round, stretch or shift rest for `who`, and the time it takes.
 
         Everything is checked before anyone is healed. With player rolls ON the
         player character's dice must be given, or only what to roll is returned.
         `care` lists those nursed successfully (the healing roll is made first).
+        A long rest reminds who has not eaten today. With `eat` the player character
+        eats a ration first; what the companions eat is the GM's to decide.
         """
         kind = self._unit(unit)
         members = list(dict.fromkeys(self._member(n) for n in who))
@@ -186,7 +290,16 @@ class Clock:
         if (nursed | set(healing)) - set(members):
             raise ValueError("care or a condition was given for someone who is not resting")
 
+        hungry = [m for m in members if not self._sheet(m)._pc().get('fed')] \
+            if kind == 'shift' else []
+        if eat and kind != 'shift':
+            raise ValueError(f"--eat belongs to a {self.terms.time('shift')} rest")
         plans = [self._plan(kind, m, m in nursed, healing.get(m)) for m in members]
+        meals = []
+        if eat and None in hungry:
+            meals = self.eat()['eaten']
+            hungry = [m for m in hungry if m is not None]
+            plans = [self._plan(kind, m, m in nursed, healing.get(m)) for m in members]
         mine = next((p for p in plans if p['member'] is None), None)
         if mine and self.base.player_rolls() and kind != 'shift':
             wanted = {'hp': mine['hp_dice'], 'wp': mine['wp_dice']}
@@ -199,8 +312,14 @@ class Clock:
 
         rested = [self._apply(kind, p, hp_dice if p is mine else (),
                               wp_die if p is mine else None) for p in plans]
+        reminders = [f"{self._sheet(m)._pc().get('name')}: "
+                     f"{self.terms.ui('not_eaten_companion' if m else 'not_eaten')}"
+                     for m in hungry]
         report = self.advance(1, kind, slept=members if kind == 'shift' else ())
         report['rested'] = rested
+        report['notes'] = reminders + report['notes']
+        if meals:
+            report['notes'].insert(0, f"{self.terms.item('ration')}: {', '.join(meals)}")
         return report
 
     def _plan(self, kind: str, member: Optional[str], nursed: bool,
@@ -219,7 +338,14 @@ class Clock:
             raise ValueError(f"{name} is not {self.terms.condition(condition)}")
         if condition and deprived:
             raise ValueError(f"{name} lacks sleep and cannot heal a condition")
-        return {'member': member, 'name': name, 'condition': condition,
+        # Starving, chilled or ill: nothing heals, whatever the rest.
+        blocked = [k for k in ('starving', 'cold', 'sick') if (char.get('afflictions') or {}).get(k)]
+        if condition and blocked:
+            raise ValueError(f"{name}: {self.terms.ui(blocked[0])}")
+        if blocked:
+            return {'member': member, 'name': name, 'condition': None, 'deprived': False,
+                    'blocked': blocked, 'hp_dice': 0, 'wp_dice': 0}
+        return {'member': member, 'name': name, 'condition': condition, 'blocked': [],
                 'deprived': deprived and kind != 'shift',
                 'hp_dice': (2 if nursed else 1) if kind == 'stretch' and hp['current'] < hp['max'] else 0,
                 'wp_dice': 1 if kind != 'shift' and not deprived and wp
@@ -234,6 +360,9 @@ class Clock:
         d6 = lambda: DiceRoller().roll('1d6')['total']
         fields: Dict[str, Any] = {}
         result = {'name': plan['name']}
+        if plan['blocked']:
+            result['note'] = self.terms.ui(plan['blocked'][0])
+            return result
         if kind == 'shift':
             gained_hp, gained_wp = hp['max'] - hp['current'], wp.get('max', 0) - wp.get('current', 0)
             healed = [c for c in held if self.terms.condition_id(c)]
@@ -289,6 +418,7 @@ def main():
     p.add_argument("--heal", action="append", default=[], metavar="[NAME=]CONDITION")
     p.add_argument("--hp-die", type=int, action="append", default=[])
     p.add_argument("--wp-die", type=int)
+    p.add_argument("--eat", action="store_true", help="Long rest: the PC eats a ration first if hungry")
     sub.add_parser("sync", help="After the time was set by hand")
     args = parser.parse_args(strip_json_flag(sys.argv[1:]))
 
@@ -306,7 +436,7 @@ def main():
         else:
             who = clock.party() if args.party else (args.who or [None])
             result = clock.rest(args.unit, who, args.care, args.heal,
-                                args.hp_die, args.wp_die)
+                                args.hp_die, args.wp_die, args.eat)
         if json_mode:
             with contextlib.redirect_stdout(sys.stderr):
                 if result.get('shifts_ended'):

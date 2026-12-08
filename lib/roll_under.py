@@ -14,6 +14,7 @@ import argparse
 import contextlib
 import io
 import json
+import re
 import sys
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence
@@ -332,6 +333,55 @@ class RollUnder:
             self._stow(stowed, slot, name, old)
         self._update_sheet(**{slot: worn, 'equipment': packed, 'stowed': stowed})
         return self._gear_report(**({'dropped': name} if drop else {'packed': name}))
+
+    def _bandage(self, char: Dict[str, Any]):
+        """(equipment, index, count) of the healer's bandage line, or None."""
+        word = self.terms.item('bandage').casefold()
+        packed = list(char.get('equipment') or [])
+        for index, line in enumerate(packed):
+            text = str(line).casefold()
+            if word in text:
+                count = re.search(r"\d+", text)
+                return packed, index, int(count.group()) if count else 1
+        return None
+
+    def first_aid(self, patient: str, skill: str, boons: Sequence[str] = (),
+                  banes: Sequence[str] = (), faces: Sequence[int] = None,
+                  preview: bool = False) -> Dict[str, Any]:
+        """Healing roll on someone at 0 HP. Each try uses a bandage; without one it
+        has a bane. Success gives D6 HP and ends the death rolls."""
+        healer = self._pc()
+        companion = self.companion(patient)
+        target = RollUnder(self.world_state_dir, companion, self.data_file) if companion \
+            else RollUnder(self.world_state_dir, None, self.data_file)
+        sheet = target._pc()
+        if str(sheet.get('name')).casefold() != patient.casefold():
+            raise ValueError(f"{patient} is neither the player character nor a companion")
+        if sheet.get('status') == 'dead' or (sheet.get('hp') or {}).get('current') != 0:
+            raise ValueError("first aid is for a living character at 0 HP")
+        found = self._bandage(healer)
+        banes = list(banes) + ([] if found else [self.terms.ui('no_bandage')])
+        if preview:
+            return self.check(skill, boons=boons, banes=banes, preview=True)
+        result = self.check(skill, boons=boons, banes=banes, faces=faces)
+        if found:
+            packed, index, count = found
+            line = str(packed[index])
+            if count > 1:
+                packed[index] = line.replace(str(count), str(count - 1), 1)
+            else:
+                del packed[index]
+            self._update_sheet(equipment=packed)
+        result['bandages_left'] = found[2] - 1 if found else 0
+        result['patient'] = sheet.get('name')
+        if result['success']:
+            hp = sheet['hp']
+            healed = min(hp['max'], DiceRoller().roll('1d6')['total'])
+            target._update_sheet(hp={**hp, 'current': healed},
+                                 death_rolls={'successes': 0, 'failures': 0},
+                                 **({'status': 'alive'} if sheet.get('status') == 'dying' else {}))
+            result['healed'] = healed
+        return result
 
     def hold(self, items: List[str]) -> Dict[str, Any]:
         """Which wielded weapons are in the hands right now; none empties them.
@@ -830,6 +880,11 @@ def main():
     unequip = sub.add_parser('unequip', help='Put a wielded or worn item in the pack')
     unequip.add_argument('item')
     unequip.add_argument('--drop', action='store_true', help='Gone: broken, lost or sold')
+    aid = sub.add_parser('aid', help='First aid on someone at 0 HP')
+    aid.add_argument('patient')
+    aid.add_argument('--skill', required=True, help="The book's healing skill")
+    aid.add_argument('--boon', action='append', default=[], metavar='REASON')
+    aid.add_argument('--bane', action='append', default=[], metavar='REASON')
     sub.add_parser('hold', help='Weapons in the hands now').add_argument('items', nargs='*')
     sub.add_parser('focus', help='Whose sheet the status line shows').add_argument('name', nargs='?')
     hidden = sub.add_parser('secret', help='Secret roll, coded output')
@@ -837,7 +892,7 @@ def main():
     hidden.add_argument('advantage', type=int, nargs='?', default=0,
                         help='1 boon, -1 bane')
 
-    for command in (check, opposed, push, sub.choices['death']):
+    for command in (check, opposed, push, aid, sub.choices['death']):
         command.add_argument('--die', action='append', default=[], metavar='RESULT',
                              help="A die the player rolled: 1-20, dragon, demon")
         command.add_argument('--preview', action='store_true',
@@ -846,7 +901,7 @@ def main():
                                         metavar='SKILL=RESULT')
 
     for name in ('check', 'opposed', 'death', 'mark', 'improve', 'session-end', 'teacher',
-                 'weakness', 'coin', 'wp', 'memento', 'dead', 'equip', 'unequip', 'hold'):
+                 'weakness', 'coin', 'wp', 'memento', 'dead', 'equip', 'unequip', 'hold', 'aid'):
         sub.choices[name].add_argument('--member', help='A party companion, not the PC')
 
     args = parser.parse_args(strip_json_flag(sys.argv[1:]))
@@ -926,6 +981,14 @@ def main():
             return
         elif args.action == 'death':
             result = rolls.death_roll(faces, preview)
+        elif args.action == 'aid':
+            result = rolls.first_aid(args.patient, args.skill, args.boon, args.bane,
+                                     faces, preview)
+            if not preview:
+                extra = " · ".join(f"{k}: {result[k]}" for k in
+                                   ('patient', 'healed', 'bandages_left') if k in result)
+                emit(result, describe(result, rolls.terms) + "\n" + extra, json_mode)
+                return
         else:
             result = rolls.push(args.name, args.condition, faces, preview)
     except ValueError as e:

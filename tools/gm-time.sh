@@ -12,6 +12,23 @@ source "$(dirname "$0")/common.sh"
 #   gm-time.sh rest round|stretch|shift [--who "<name>" ... | --party]
 #                   [--care "<name>"] [--heal "[name=]<condition>"]
 #                   [--hp-die N ...] [--wp-die N]     (player rolls ON)
+#                   [--eat]   long rest: the PC eats a ration if they have not eaten today
+# Dragonbane travel and survival (--who "<name>" ... | --party where it applies):
+#   gm-time.sh travel --skill <wilderness skill> [--guide "<name>"] | --road
+#   gm-time.sh eat [--other]                    One ration each; --other: other food, packs untouched
+#   gm-time.sh cold --skill <wilderness skill>  Failure: D6 HP and WP, no healing
+#   gm-time.sh warm                             Warm again
+#   gm-time.sh expose <virulence>               Exposed to a disease
+#   gm-time.sh sickness ["<name>"] [--carer "<name>" --skill <healing skill>] [--boon "why"]
+#   gm-time.sh light "<name>" [--die-size 6]    Burns until a 1, a shift at most
+#   gm-time.sh douse|flicker "<name>"           Put out / an extra roll
+case "$1" in
+    travel|eat|cold|warm|expose|sickness|light|douse|flicker)
+        require_active_campaign
+        $PYTHON_CMD "$LIB_DIR/dragonbane_survival.py" "$@"
+        exit $? ;;
+esac
+
 if [ "$1" = "pass" ] || [ "$1" = "rest" ]; then
     require_active_campaign
     $PYTHON_CMD "$LIB_DIR/dragonbane_time.py" "$@"

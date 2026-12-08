@@ -10,6 +10,7 @@
 #   gm-roll.sh opposed --skill <skill> --vs-value 12 [--defending | --open]
 #                      [--vs-boon "why"] [--vs-bane "why"]
 #   gm-roll.sh death                                    Death roll at 0 HP
+#   gm-roll.sh aid "<patient>" --skill <healing skill>  First aid; uses a bandage, bane without
 #   gm-roll.sh session-end                              Questions + skills that can be marked
 #   gm-roll.sh mark <skill>                             Extra improvement mark
 #   --member "<name>" on check/opposed/mark/improve/session-end/teacher/weakness
