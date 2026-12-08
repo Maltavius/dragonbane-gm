@@ -25,21 +25,22 @@ The goal of this branch is to make **Dragonbane** (Swedish: *Drakar och Demoner*
 
 - d20 roll-under with boons, banes, pushing, opposed rolls and death rolls, with your own physical dice if you like
 - Advancement through skill marks instead of levels and XP
-- Initiative cards and monster attack tables
+- Initiative cards (waiting, reactions, keeping a card) and monster attack tables
 - Character creation that rolls and calculates while you choose, including a magician's spells
 - Abilities, spells, monsters and treasure cards read straight from your PDFs
 - Casting, preparing and learning spells, with willpower, dragons, demons and the ban on metal
 - Equipping weapons and armor, rounds, stretches and shifts, rests and lack of sleep
+- Travel and loads, rations, hunting, fishing, gathering and cooking, cold, disease, poison, light sources and first aid
 - Companions with their own sheets, who can push their rolls
-- Skills, terms and creation tables generated from your rulebook during `/import`: Claude reads the pages, code validates the result (not yet tried from start to finish on a real book)
+- Skills, terms and creation tables generated from your rulebook during `/import`: Claude reads the pages, code validates the result (tried on the Swedish and English rulebooks)
 - `rules-master`, `monster-manual`, `gear-master`, `spell-caster` and `loot-dropper` that follow the active ruleset instead of D&D 5e
 
 **Not done yet:**
 
-- **Other languages.** Commands and data keys are English and your book's words are read from your campaign's `ruleset.json`, but only the Swedish edition has been used.
+- **Other languages.** Commands and data keys are English and your book's words are read from your campaign's `ruleset.json`, but play has only used the Swedish edition; with the English rulebook only the reading and character creation have been tried.
 - **Parts of magic.** New magic schools, master spellcasting and magic items are not covered, and casting has only been tested with invented spells, not at the table.
 - **Prices.** No price list is read in.
-- **Survival.** Hunger, cold, disease and light sources are not tracked.
+- **Survival.** Deaths from starvation, cold and disease are the GM's call, and the animal and encounter tables are looked up in the book. Not yet tried at the table.
 - **Some adventure monsters.** A few pages of the Swedish adventure book are not parsed; the command names them.
 
 Tests run locally with `uv run pytest`; the project uses no CI.

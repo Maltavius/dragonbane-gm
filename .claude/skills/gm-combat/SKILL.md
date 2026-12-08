@@ -14,7 +14,7 @@ Sprint (double movement) · melee attack (2 m, long weapons 4 m) · ranged attac
 **Free:** draw, swap or sheathe a weapon · drop prone or stand · drop an item · shout a few words.
 
 ## Movement and special cases
-- Jump up to half your movement with the jumping skill (not an action); a quarter or less needs no roll. An unlocked door costs half your movement.
+- A leap as long as half their movement takes a roll of the jumping skill but no action; hops of a quarter or shorter are automatic. Opening a door that is not locked uses up half the movement.
 - You cannot pass a standing enemy who blocks you.
 - **Free attack:** leaving an enemy within 2 m means a dodge roll; on a failure the enemy attacks at once, no parry or dodge. Involuntary movement never triggers it.
 - **Sneak attack** (never during active combat): first a sneak roll (`--bane "within 2 metres"` for melee range). Success: choose your card, the attack has a boon and cannot be dodged or parried, and a weapon with the book's subtle feature rolls one more damage die. Failure: draw initiative.
@@ -27,7 +27,7 @@ Animals and humanoids roll to hit like the PC. A **monster** does not:
 - A boxed stat block without its own table says in its `description` whose attacks it uses: `add-monster <name> --attacks-from <monster>`; apply any extra damage the description gives.
 - A stat block named after a box in an adventure (`local` and `chapter` in `monsters.json`) is for that place only; elsewhere use the general creature.
 - `gm-combat.sh attack <name>` rolls its attack table, on the table's own die (or `--attack N` to choose). It hits automatically and never repeats the previous attack. Apply the text.
-- It can usually be dodged but not parried, unless the attack says otherwise.
+- As a rule a dodge works against it and a parry does not; the attack's own text overrides this.
 - One turn per point of ferocity, each with an action and a movement (movement may be split around the attack). Monsters never wait.
 - Size: small blocks nothing · normal 2×2 m · large 4×4 m · huge 8×8 m · swarm blocks nothing.
 - Tougher or weaker: `add-monster ... --ferocity N --hp N` changes that encounter only.

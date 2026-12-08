@@ -27,7 +27,7 @@ The book's word for each is in `ruleset.json` → `terms.conditions`; use that w
 - **Healing is by resting** (no actions needing rolls or WP during a rest):
   - Round rest (snabb vila, one round): no conditions heal.
   - Stretch rest (kort vila, a quarter hour, once per shift): heal ONE condition of the player's choice. A dramatic interruption means nothing heals.
-  - Shift rest (lång vila, one shift, safe place, no enemies near): heal ALL conditions. Interrupted by combat or hard work, it does not count.
+  - Shift rest (one shift somewhere safe and free of enemies): heal ALL conditions. A fight or heavy labour spoils it.
 
 The condition list below is 5e — apply it only when the scene-context KIT block says `dnd5e`.
 
