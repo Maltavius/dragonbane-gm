@@ -1,4 +1,4 @@
-"""Tests for Drakar och Demoner: the d20-roll-under model, conditions that give a
+"""Tests for Dragonbane: the d20-roll-under model, conditions that give a
 bane, pushing a failed roll, and opposed rolls.
 
 RNG is pinned by monkeypatching random.randint with a scripted sequence, so every
@@ -15,7 +15,7 @@ from lib.roll_under import RollUnder, describe, parse_die
 from lib.world_kit import WorldKit
 
 MODEL = "d20-roll-under"
-SIX = ["Utmattad", "Krasslig", "Omtöcknad", "Arg", "Rädd", "Uppgiven"]
+SIX = ["exhausted", "sickly", "dazed", "angry", "scared", "disheartened"]
 
 
 @pytest.fixture
@@ -39,15 +39,15 @@ def _world(tmp_path, push_rolls=True, conditions=()):
     campaign.mkdir(parents=True)
     (world / "active-campaign.txt").write_text("dod", encoding="utf-8")
     ruleset = {"resolution": MODEL,
-               "skills": [{"name": "Smyga", "attribute": "SMI"},
-                          {"name": "Simma"}]}
+               "skills": [{"name": "Tiptoe", "attribute": "AGL"},
+                          {"name": "Paddle"}]}
     if push_rolls is not None:
         ruleset["push_rolls"] = push_rolls
     (campaign / "ruleset.json").write_text(json.dumps(ruleset), encoding="utf-8")
     (campaign / "character.json").write_text(
         json.dumps({"name": "Tyra", "hp": {"current": 12, "max": 12},
-                    "stats": {"STY": 10, "FYS": 10, "SMI": 10},
-                    "skills": {"Smyga": 12, "Simma": 6, "Hoppa": 8},
+                    "stats": {"STR": 10, "CON": 10, "AGL": 10},
+                    "skills": {"Tiptoe": 12, "Paddle": 6, "Hopping": 8},
                     "conditions": list(conditions)}), encoding="utf-8")
     return str(world)
 
@@ -115,8 +115,8 @@ def test_boons_and_banes_cancel_one_for_one(faces):
 # --- conditions ----------------------------------------------------------------
 
 @pytest.mark.parametrize("condition,attribute", [
-    ("Utmattad", "STY"), ("Krasslig", "FYS"), ("Omtöcknad", "SMI"),
-    ("Arg", "INT"), ("Rädd", "PSY"), ("Uppgiven", "KAR"),
+    ("exhausted", "STR"), ("sickly", "CON"), ("dazed", "AGL"),
+    ("angry", "INT"), ("scared", "WIL"), ("disheartened", "CHA"),
 ])
 def test_matching_condition_gives_a_bane(faces, condition, attribute):
     faces.extend([5, 15])
@@ -126,21 +126,21 @@ def test_matching_condition_gives_a_bane(faces, condition, attribute):
 
 def test_other_conditions_do_not_apply(faces):
     faces.append(5)
-    assert _roll(attribute="STY", conditions=["Rädd", "poisoned"])['advantage'] == 0
+    assert _roll(attribute="STR", conditions=["scared", "poisoned"])['advantage'] == 0
 
 
 def test_a_boon_cancels_a_condition(faces):
     faces.append(5)
-    r = _roll(attribute="STY", conditions=["utmattad"], advantage="advantage")
+    r = _roll(attribute="STR", conditions=["Exhausted"], advantage="advantage")
     assert r['advantage'] == 0 and not faces
 
 
 def test_check_reads_the_characters_conditions(tmp_path, faces):
-    rolls = RollUnder(_world(tmp_path, conditions=["Omtöcknad"]))
+    rolls = RollUnder(_world(tmp_path, conditions=["dazed"]))
     faces.extend([4, 16])
-    assert rolls.check(attribute="smi")['die'] == 16
+    assert rolls.check(attribute="agl")['die'] == 16
     faces.append(4)
-    assert rolls.check(attribute="SMI", npc=True, fv=10)['die'] == 4
+    assert rolls.check(attribute="AGL", npc=True, value=10)['die'] == 4
 
 
 def test_unknown_attribute_is_refused(tmp_path, faces):
@@ -151,32 +151,32 @@ def test_unknown_attribute_is_refused(tmp_path, faces):
 # --- values come from the sheet -------------------------------------------------
 
 def test_skill_value_and_its_attribute_come_from_sheet_and_ruleset(tmp_path, faces):
-    rolls = RollUnder(_world(tmp_path, conditions=["Omtöcknad"]))
+    rolls = RollUnder(_world(tmp_path, conditions=["dazed"]))
     faces.extend([4, 12])
-    r = rolls.check(skill="smyga")
-    assert r['modifier'] == 12 and r['attribute'] == "SMI"
+    r = rolls.check(skill="tiptoe")
+    assert r['modifier'] == 12 and r['attribute'] == "AGL"
     assert r['advantage'] == -1 and r['success'] is True
 
 
 def test_attribute_value_comes_from_the_sheet(tmp_path, faces):
     faces.append(11)
-    r = RollUnder(_world(tmp_path)).check(attribute="sty")
+    r = RollUnder(_world(tmp_path)).check(attribute="str")
     assert r['modifier'] == 10 and r['success'] is False
 
 
 def test_an_explicit_value_overrides_the_sheet(tmp_path, faces):
     faces.append(14)
-    assert RollUnder(_world(tmp_path)).check(skill="Smyga", fv=15)['success'] is True
+    assert RollUnder(_world(tmp_path)).check(skill="Tiptoe", value=15)['success'] is True
 
 
 @pytest.mark.parametrize("kw,reason", [
-    ({"skill": "Klättra"}, "says which attribute"),
-    ({"skill": "Hoppa"}, "says which attribute"),     # on the sheet only
-    ({"skill": "Simma"}, "says which attribute"),     # declared without one
-    ({"attribute": "KAR"}, "has no value"),
+    ({"skill": "Clamber"}, "says which attribute"),
+    ({"skill": "Hopping"}, "says which attribute"),     # on the sheet only
+    ({"skill": "Paddle"}, "says which attribute"),     # declared without one
+    ({"attribute": "CHA"}, "has no value"),
     ({}, "either a skill or an attribute"),
-    ({"skill": "Smyga", "attribute": "SMI"}, "either a skill or an attribute"),
-    ({"skill": "Smyga", "npc": True}, "needs --fv"),
+    ({"skill": "Tiptoe", "attribute": "AGL"}, "either a skill or an attribute"),
+    ({"skill": "Tiptoe", "npc": True}, "needs --value"),
 ])
 def test_a_missing_value_is_an_error_not_a_guess(tmp_path, faces, kw, reason):
     with pytest.raises(ValueError, match=reason):
@@ -189,7 +189,7 @@ def test_a_declared_skill_missing_from_the_sheet_is_an_error(tmp_path, faces):
     with open(path, "w", encoding="utf-8") as f:
         json.dump({"name": "Tyra", "skills": {}, "conditions": []}, f)
     with pytest.raises(ValueError, match="has no value"):
-        RollUnder(world).check(skill="Smyga")
+        RollUnder(world).check(skill="Tiptoe")
 
 
 # --- pushing -------------------------------------------------------------------
@@ -198,30 +198,30 @@ def test_push_takes_the_new_result_even_if_worse(tmp_path, faces):
     world = _world(tmp_path)
     rolls = RollUnder(world)
     faces.extend([12, 20])
-    rolls.check(attribute="STY")
-    r = rolls.push("Tyra", "Rädd")
+    rolls.check(attribute="STR")
+    r = rolls.push("Tyra", "scared")
     assert r['die'] == 20 and r['success'] is False
-    assert _conditions(world) == ["Rädd"]
+    assert _conditions(world) == ["scared"]
 
 
 def test_condition_is_taken_when_the_reroll_succeeds(tmp_path, faces):
     world = _world(tmp_path)
     rolls = RollUnder(world)
     faces.extend([15, 3])
-    rolls.check(attribute="STY")
-    assert rolls.push("tyra", "utmattad")['success'] is True
-    assert _conditions(world) == ["Utmattad"]
+    rolls.check(attribute="STR")
+    assert rolls.push("tyra", "Exhausted")['success'] is True
+    assert _conditions(world) == ["exhausted"]
 
 
 def test_push_rerolls_every_die_without_the_new_condition(tmp_path, faces):
     rolls = RollUnder(_world(tmp_path))
     faces.extend([12, 18, 2, 9])
-    rolls.check(attribute="STY", banes=["halt underlag"])
-    r = rolls.push("Tyra", "Utmattad")
+    rolls.check(attribute="STR", banes=["halt underlag"])
+    r = rolls.push("Tyra", "exhausted")
     assert sorted(r['rolls']) == [2, 9] and r['advantage'] == -1 and not faces
 
 
-def _assert_refused(world, rolls, faces, reason, name="Tyra", condition="Rädd"):
+def _assert_refused(world, rolls, faces, reason, name="Tyra", condition="scared"):
     """A refused push rolls no dice and saves no condition."""
     before = _conditions(world)
     faces.clear()
@@ -234,7 +234,7 @@ def test_a_demon_cannot_be_pushed(tmp_path, faces):
     world = _world(tmp_path)
     rolls = RollUnder(world)
     faces.append(20)
-    rolls.check(attribute="STY")
+    rolls.check(attribute="STR")
     _assert_refused(world, rolls, faces, "demon")
 
 
@@ -242,23 +242,23 @@ def test_a_success_cannot_be_pushed(tmp_path, faces):
     world = _world(tmp_path)
     rolls = RollUnder(world)
     faces.append(2)
-    rolls.check(attribute="STY")
+    rolls.check(attribute="STR")
     _assert_refused(world, rolls, faces, "only a failed roll")
 
 
 def test_cannot_choose_a_condition_already_held(tmp_path, faces):
-    world = _world(tmp_path, conditions=["Rädd"])
+    world = _world(tmp_path, conditions=["scared"])
     rolls = RollUnder(world)
     faces.append(15)
-    rolls.check(attribute="STY")
-    _assert_refused(world, rolls, faces, "already has the condition", condition="rädd")
+    rolls.check(attribute="STR")
+    _assert_refused(world, rolls, faces, "already has the condition", condition="Scared")
 
 
 def test_cannot_push_with_all_six_conditions(tmp_path, faces):
     world = _world(tmp_path, conditions=SIX)
     rolls = RollUnder(world)
     faces.extend([15, 16])
-    rolls.check(attribute="STY")
+    rolls.check(attribute="STR")
     _assert_refused(world, rolls, faces, "all six")
 
 
@@ -267,7 +267,7 @@ def test_cannot_push_when_the_flag_is_off(tmp_path, faces, flag):
     world = _world(tmp_path, push_rolls=flag)
     rolls = RollUnder(world)
     faces.append(15)
-    rolls.check(attribute="STY")
+    rolls.check(attribute="STR")
     _assert_refused(world, rolls, faces, "pushing is off")
 
 
@@ -275,8 +275,8 @@ def test_a_roll_can_only_be_pushed_once(tmp_path, faces):
     world = _world(tmp_path)
     rolls = RollUnder(world)
     faces.extend([15, 16])
-    rolls.check(attribute="STY")
-    rolls.push("Tyra", "Arg")
+    rolls.check(attribute="STR")
+    rolls.push("Tyra", "angry")
     _assert_refused(world, rolls, faces, "already been pushed")
 
 
@@ -284,7 +284,7 @@ def test_a_no_push_roll_cannot_be_pushed(tmp_path, faces):
     world = _world(tmp_path)
     rolls = RollUnder(world)
     faces.append(15)
-    rolls.check(attribute="FYS", no_push=True)
+    rolls.check(attribute="CON", no_push=True)
     _assert_refused(world, rolls, faces, "cannot be pushed")
 
 
@@ -292,7 +292,7 @@ def test_only_the_player_character_can_push(tmp_path, faces):
     world = _world(tmp_path)
     rolls = RollUnder(world)
     faces.append(15)
-    rolls.check(attribute="STY")
+    rolls.check(attribute="STR")
     _assert_refused(world, rolls, faces, "only the player character", name="Grym")
 
 
@@ -300,7 +300,7 @@ def test_an_npc_roll_is_never_pushable(tmp_path, faces):
     world = _world(tmp_path)
     rolls = RollUnder(world)
     faces.append(15)
-    rolls.check(attribute="STY", npc=True, fv=10)
+    rolls.check(attribute="STR", npc=True, value=10)
     _assert_refused(world, rolls, faces, "no roll by Tyra")
 
 
@@ -308,7 +308,7 @@ def test_unknown_condition_is_refused(tmp_path, faces):
     world = _world(tmp_path)
     rolls = RollUnder(world)
     faces.append(15)
-    rolls.check(attribute="STY")
+    rolls.check(attribute="STR")
     _assert_refused(world, rolls, faces, "unknown condition", condition="poisoned")
 
 
@@ -341,30 +341,30 @@ def test_push_rerolls_only_the_pc_and_compares_again(tmp_path, faces):
     world = _world(tmp_path)
     rolls = RollUnder(world)
     faces.extend([15, 8])
-    assert rolls.opposed(14, skill="Smyga")['winner'] == 'opponent'
+    assert rolls.opposed(14, skill="Tiptoe")['winner'] == 'opponent'
     faces.append(5)
-    r = rolls.push("Tyra", "Rädd")
+    r = rolls.push("Tyra", "scared")
     assert r['winner'] == 'pc' and r['opponent']['die'] == 8 and not faces
-    assert _conditions(world) == ["Rädd"]
+    assert _conditions(world) == ["scared"]
 
 
 def test_a_die_under_the_value_that_lost_can_be_pushed(tmp_path, faces):
     world = _world(tmp_path)
     rolls = RollUnder(world)
     faces.extend([9, 4])
-    r = rolls.opposed(14, skill="Smyga")
+    r = rolls.opposed(14, skill="Tiptoe")
     assert r['success'] is True and r['winner'] == 'opponent'
     faces.append(11)
-    assert rolls.push("Tyra", "Rädd")['winner'] == 'opponent'
-    assert _conditions(world) == ["Rädd"]
+    assert rolls.push("Tyra", "scared")['winner'] == 'opponent'
+    assert _conditions(world) == ["scared"]
 
 
 def test_either_side_of_an_open_contest_can_push(tmp_path, faces):
     rolls = RollUnder(_world(tmp_path))
     faces.extend([9, 4])
-    rolls.opposed(14, skill="Smyga", open_contest=True)
+    rolls.opposed(14, skill="Tiptoe", open_contest=True)
     faces.append(4)
-    assert rolls.push("Tyra", "Rädd")['winner'] == 'tie'
+    assert rolls.push("Tyra", "scared")['winner'] == 'tie'
 
 
 @pytest.mark.parametrize("dice,kw,reason", [
@@ -377,14 +377,14 @@ def test_opposed_rolls_that_cannot_be_pushed(tmp_path, faces, dice, kw, reason):
     world = _world(tmp_path)
     rolls = RollUnder(world)
     faces.extend(dice)
-    rolls.opposed(14, skill="Smyga", **kw)
+    rolls.opposed(14, skill="Tiptoe", **kw)
     _assert_refused(world, rolls, faces, reason)
 
 
 def test_defending_pc_loses_only_to_a_successful_attacker(tmp_path, faces):
     rolls = RollUnder(_world(tmp_path))
     faces.extend([15, 18])          # PC fails, active opponent fails too
-    assert rolls.opposed(14, skill="Smyga", defending=True)['winner'] == 'pc'
+    assert rolls.opposed(14, skill="Tiptoe", defending=True)['winner'] == 'pc'
 
 
 # --- the kit drives it ---------------------------------------------------------
@@ -408,7 +408,7 @@ def test_other_models_refuse_the_roll_command(tmp_path):
 # --- the player rolls their own dice ----------------------------------------------
 
 @pytest.mark.parametrize("text,face", [
-    ("14", 14), ("drakslag", 1), ("Drake", 1), ("DEMONSLAG", 20), (" demon ", 20)])
+    ("14", 14), ("dragon", 1), ("Dragon", 1), ("DEMON", 20), (" demon ", 20)])
 def test_results_as_the_player_says_them(text, face):
     assert parse_die(text) == face
 
@@ -420,36 +420,36 @@ def test_nonsense_results_are_refused(text):
 
 
 def test_preview_names_boon_or_bane_and_rolls_nothing(tmp_path, faces):
-    world = _world(tmp_path, conditions=["Omtöcknad"])
-    text = describe(RollUnder(world).check(skill="Smyga", preview=True))
-    assert "NACKDEL: slå 2T20, den HÖGSTA gäller" in text and "Omtöcknad" in text
+    world = _world(tmp_path, conditions=["dazed"])
+    text = describe(RollUnder(world).check(skill="Tiptoe", preview=True))
+    assert "BANE: roll 2D20, the HIGHEST counts" in text and "dazed" in text
     assert not (RollUnder(world).players.campaign_dir / "last-roll.json").exists()
-    boon = describe(RollUnder(world).check(skill="Smyga", boons=["a", "b"], preview=True))
-    assert "FÖRDEL: slå 2T20, den LÄGSTA gäller" in boon
-    assert "slå 1T20" in describe(RollUnder(world).check(attribute="STY", preview=True))
+    boon = describe(RollUnder(world).check(skill="Tiptoe", boons=["a", "b"], preview=True))
+    assert "BOON: roll 2D20, the LOWEST counts" in boon
+    assert "roll 1D20" in describe(RollUnder(world).check(attribute="STR", preview=True))
 
 
 def test_reported_dice_follow_boon_and_bane(tmp_path, faces):
     rolls = RollUnder(_world(tmp_path))
-    assert rolls.check(skill="Smyga", banes=["x"], faces=[4, 15])['die'] == 15
-    assert rolls.check(skill="Smyga", boons=["x"], faces=[4, 15])['die'] == 4
-    assert rolls.check(skill="Smyga", banes=["x"], faces=[7])['die'] == 7   # already picked
+    assert rolls.check(skill="Tiptoe", banes=["x"], faces=[4, 15])['die'] == 15
+    assert rolls.check(skill="Tiptoe", boons=["x"], faces=[4, 15])['die'] == 4
+    assert rolls.check(skill="Tiptoe", banes=["x"], faces=[7])['die'] == 7   # already picked
     with pytest.raises(ValueError, match="d20 results"):
-        rolls.check(skill="Smyga", faces=[3, 4])
+        rolls.check(skill="Tiptoe", faces=[3, 4])
 
 
 def test_a_reported_demon_cannot_be_pushed_and_preview_says_so(tmp_path, faces):
     rolls = RollUnder(_world(tmp_path))
-    rolls.check(attribute="STY", faces=[parse_die("demonslag")])
+    rolls.check(attribute="STR", faces=[parse_die("demon")])
     with pytest.raises(ValueError, match="demon"):
-        rolls.push("Tyra", "Rädd", preview=True)
+        rolls.push("Tyra", "scared", preview=True)
 
 
 def test_a_push_can_be_previewed_then_reported(tmp_path, faces):
     world = _world(tmp_path)
     rolls = RollUnder(world)
-    rolls.check(attribute="STY", faces=[15])
-    assert rolls.push("Tyra", "Rädd", preview=True)['dice'] == 1
+    rolls.check(attribute="STR", faces=[15])
+    assert rolls.push("Tyra", "scared", preview=True)['dice'] == 1
     assert _conditions(world) == []
-    assert rolls.push("Tyra", "Rädd", faces=[2])['success'] is True
-    assert _conditions(world) == ["Rädd"]
+    assert rolls.push("Tyra", "scared", faces=[2])['success'] is True
+    assert _conditions(world) == ["scared"]

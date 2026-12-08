@@ -585,12 +585,12 @@ class NPCManager(EntityManager):
         # and healing above 0 clears the count.
         failed = None
         if old_hp == 0 and WorldKit(self._kit_base).resolution_model() == 'd20-roll-under':
-            tally = {'lyckade': 0, 'misslyckade': 0, **(sheet.get('dodsslag') or {})}
+            tally = {'successes': 0, 'failures': 0, **(sheet.get('death_rolls') or {})}
             if amount < 0:
-                tally['misslyckade'] = failed = min(3, tally['misslyckade'] + 1)
+                tally['failures'] = failed = min(3, tally['failures'] + 1)
             elif hp['current'] > 0:
-                tally = {'lyckade': 0, 'misslyckade': 0}
-            npcs[name]['character_sheet']['dodsslag'] = tally
+                tally = {'successes': 0, 'failures': 0}
+            npcs[name]['character_sheet']['death_rolls'] = tally
 
         if self._save_entities(self.npcs_file, npcs):
             action = "healed" if amount > 0 else "damaged"

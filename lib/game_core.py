@@ -30,11 +30,11 @@ _2D6_NOTATION = {'advantage': '3d6kh2', 'disadvantage': '3d6kl2', None: '2d6'}
 DEFAULT_RESOLUTION_MODEL = 'd20-vs-dc'
 ROLL_UNDER_MODEL = 'd20-roll-under'
 
-# Drakar och Demoner: each condition gives a bane on rolls against one attribute
+# Dragonbane-style roll-under: each condition gives a bane on rolls against one attribute
 # and the skills based on it.
 ROLL_UNDER_CONDITIONS = {
-    'Utmattad': 'STY', 'Krasslig': 'FYS', 'Omtöcknad': 'SMI',
-    'Arg': 'INT', 'Rädd': 'PSY', 'Uppgiven': 'KAR',
+    'exhausted': 'STR', 'sickly': 'CON', 'dazed': 'AGL',
+    'angry': 'INT', 'scared': 'WIL', 'disheartened': 'CHA',
 }
 
 
@@ -140,7 +140,8 @@ def _net_advantage(advantage: Any) -> int:
 
 
 def canonical_condition(condition: str) -> Optional[str]:
-    """The roll-under condition's proper spelling, or None if it is not one."""
+    """The roll-under condition's id, or None if it is not one. The book's own
+    words are translated by the caller (terms.Terms)."""
     wanted = (condition or '').strip().casefold()
     return next((c for c in ROLL_UNDER_CONDITIONS if c.casefold() == wanted), None)
 
@@ -188,28 +189,29 @@ def _resolve_roll_under(skill: int, net: int, attribute: Optional[str],
     }
 
 
-def carry_load(sheet: Dict[str, Any]) -> Dict[str, Any]:
-    """Encumbrance on a Drakar och Demoner sheet: {used, capacity, overloaded}.
+def carry_load(sheet: Dict[str, Any], backpack_word: str = 'backpack',
+               ration_word: str = 'ration') -> Dict[str, Any]:
+    """Encumbrance on a roll-under sheet: {used, capacity, overloaded}.
 
-    Capacity is half STY rounded up, +2 with a backpack (which weighs nothing).
-    Each `equipment` line is one item unless `vikter` says otherwise; "N ransoner"
+    Capacity is half STR rounded up, +2 with a backpack (which weighs nothing).
+    Each `equipment` line is one item unless `weights` says otherwise; "N rations"
     counts one item per four; every full hundred coins counts one. Weapons at
     hand, armour, helmet and trinkets are not in `equipment` and do not count.
     """
-    capacity = (int((sheet.get('stats') or {}).get('STY', 0)) + 1) // 2
-    weights = {str(k).casefold(): v for k, v in (sheet.get('vikter') or {}).items()}
+    capacity = (int((sheet.get('stats') or {}).get('STR', 0)) + 1) // 2
+    weights = {str(k).casefold(): v for k, v in (sheet.get('weights') or {}).items()}
     used, backpack = 0, False
     for item in sheet.get('equipment') or []:
         name = str(item).casefold()
-        if name == 'ryggsäck' and not backpack:
+        if name == backpack_word.casefold() and not backpack:
             backpack = True
             continue
         words = name.split()
-        if len(words) > 1 and words[0].isdigit() and words[1].startswith('ranson'):
+        if len(words) > 1 and words[0].isdigit() and words[1].startswith(ration_word.casefold()):
             used += (int(words[0]) + 3) // 4
         else:
             used += weights.get(name, 1)
-    used += sum(int(sheet.get(k) or 0) for k in ('gold', 'silver', 'koppar')) // 100
+    used += sum(int(sheet.get(k) or 0) for k in ('gold', 'silver', 'copper')) // 100
     capacity += 2 if backpack else 0
     return {'used': used, 'capacity': capacity, 'overloaded': used > capacity}
 
@@ -371,9 +373,9 @@ class MilestoneProgression(Progression):
 
 
 def marked_skills(sheet: Dict[str, Any]) -> List[str]:
-    """Skills carrying an improvement mark. `forbattringskryss` is one boolean per
-    skill; the older list of names is still read."""
-    marks = (sheet or {}).get('forbattringskryss') or {}
+    """Skills carrying an improvement mark. `improvement_marks` is one boolean per
+    skill; a plain list of names is also read."""
+    marks = (sheet or {}).get('improvement_marks') or {}
     if isinstance(marks, list):
         return list(marks)
     return [name for name, marked in marks.items() if marked]
@@ -392,7 +394,7 @@ def mark_boxes(sheet: Dict[str, Any], marked: List[str]) -> Dict[str, bool]:
 
 class SkillMarksProgression(Progression):
     """No levels, XP or milestones: marked skills improve at the end of a session
-    (Drakar och Demoner). The rolls live in roll_under, which owns the sheet."""
+    (Dragonbane). The rolls live in roll_under, which owns the sheet."""
 
     name = 'skill-marks'
 

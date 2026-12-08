@@ -1,34 +1,34 @@
 ---
 name: gm-combat
-description: D&D-kit combat mechanics — initiative, attack/damage resolution, XP-by-CR awards, combat modifiers, and death saves. Load when a hostile action is declared or combat starts in a campaign whose World Kit is dnd5e. Also holds Drakar och Demoner combat for a campaign whose KIT resolution is d20-roll-under. For other kits, use the generic core (game_core.py) and the active ruleset instead.
+description: D&D-kit combat mechanics — initiative, attack/damage resolution, XP-by-CR awards, combat modifiers, and death saves. Load when a hostile action is declared or combat starts in a campaign whose World Kit is dnd5e. Also holds Dragonbane combat for a campaign whose KIT resolution is d20-roll-under. For other kits, use the generic core (game_core.py) and the active ruleset instead.
 ---
 
-# Drakar och Demoner (KIT `resolution: d20-roll-under`)
+# Dragonbane (KIT `resolution: d20-roll-under`)
 Use ONLY this section; ignore everything under "Combat Mechanics (D&D kit)". Roll with `gm-roll.sh` (see `gm-skills`). Companions roll with `--member "<name>"` so dragons and demons mark their skills.
 
 ## Running a fight
-`bash tools/gm-combat.sh start`, then add EVERYONE involved: `add-pc`, `add-enemy "<SLP>" <KP> [--group g] [--ally]`, `add-monster <name>`. Then `initiative`: cards 1-10, lowest acts first, redrawn every round (`next-turn` does it). More than ten cards: identical SLP share one with `--group`. Surprise attack: the attackers choose (`--card "Name=1"`, first round only). Card swaps (avvakta) you handle in the fiction. PC KP: `gm-player.sh hp`; enemies: `gm-combat.sh hp`.
+`bash tools/gm-combat.sh start`, then add EVERYONE involved: `add-pc`, `add-enemy "<NPC>" <HP> [--group g] [--ally]`, `add-monster <name>`. Then `initiative`: cards 1-10, lowest acts first, redrawn every round (`next-turn` does it). More than ten cards: identical NPCs share one with `--group`. Surprise attack: the attackers choose (`--card "Name=1"`, first round only). Card swaps (waiting) you handle in the fiction. PC HP: `gm-player.sh hp`; enemies: `gm-combat.sh hp`.
 
 ## Actions (one per turn)
-Sprint (double movement) · melee attack (2 m, long weapons 4 m) · ranged attack · parry or dodge (reactive: replaces your own turn; parrying a ranged attack needs a shield) · pick up an item · don/doff armour or helmet · help (a boon) · first aid (Läkekonst on someone at 0 KP) · rally (Övertala someone at 0 KP to fight on) · break down a door · pick a lock (Fingerfärdighet; bane without picks) · use an item · activate an ability · cast a spell · round rest (T6 VP, once per shift).
+Sprint (double movement) · melee attack (2 m, long weapons 4 m) · ranged attack · parry or dodge (reactive: replaces your own turn; parrying a ranged attack needs a shield) · pick up an item · don/doff armour or helmet · help (a boon) · first aid (healing skill on someone at 0 HP) · rally (persuade someone at 0 HP to fight on) · break down a door · pick a lock (sleight-of-hand skill; bane without picks) · use an item · activate an ability · cast a spell · round rest (D6 WP, once per shift).
 **Free:** draw, swap or sheathe a weapon · drop prone or stand · drop an item · shout a few words.
 
 ## Movement and special cases
-- Jump up to half your movement with Hoppa & klättra (not an action); a quarter or less needs no roll. An unlocked door costs half your movement.
+- Jump up to half your movement with the jumping skill (not an action); a quarter or less needs no roll. An unlocked door costs half your movement.
 - You cannot pass a standing enemy who blocks you.
-- **Free attack:** leaving an enemy within 2 m means a roll against Undvika; on a failure the enemy attacks at once, no parry or dodge. Involuntary movement never triggers it.
-- **Sneak attack** (never during active combat): first Smyga (`--nackdel "inom 2 meter"` for melee range). Success: choose your card, the attack has a boon and cannot be dodged or parried, and a smidig weapon rolls one more damage die. Failure: draw initiative.
-- **Ambush:** victims roll Upptäcka fara (with a bane if the ambush is well prepared). Those who fail get the last cards (`--card "Name=10"`).
-- **Overloaded** (scene context says so): STY roll to move in a round or travel a shift. Carrying a person means overloaded and unable to fight.
+- **Free attack:** leaving an enemy within 2 m means a dodge roll; on a failure the enemy attacks at once, no parry or dodge. Involuntary movement never triggers it.
+- **Sneak attack** (never during active combat): first a sneak roll (`--bane "within 2 metres"` for melee range). Success: choose your card, the attack has a boon and cannot be dodged or parried, and a weapon with the book's subtle feature rolls one more damage die. Failure: draw initiative.
+- **Ambush:** victims roll the spot-danger skill (with a bane if the ambush is well prepared). Those who fail get the last cards (`--card "Name=10"`).
+- **Overloaded** (scene context says so): STR roll to move in a round or travel a shift. Carrying a person means overloaded and unable to fight.
 
-## Monsters are not SLP
+## Monsters are not NPCs
 Animals and humanoids roll to hit like the PC. A **monster** does not:
-- `gm-combat.sh attack <name>` rolls its T6 table (or `--attack N` to choose). It hits automatically and never repeats the previous attack. Apply the text.
+- `gm-combat.sh attack <name>` rolls its D6 table (or `--attack N` to choose). It hits automatically and never repeats the previous attack. Apply the text.
 - It can usually be dodged but not parried, unless the attack says otherwise.
-- One turn per point of Handlingskraft, each with an action and a movement (movement may be split around the attack). Monsters never wait.
-- Size: Liten blocks nothing · Normal 2×2 m · Stor 4×4 m · Enorm 8×8 m · Svärm blocks nothing.
-- Tougher or weaker: `add-monster ... --handlingskraft N --kp N` changes that encounter only.
-- An attack that gives a condition the PC already has: the player picks another. With all six, lose T6 VP instead.
+- One turn per point of ferocity, each with an action and a movement (movement may be split around the attack). Monsters never wait.
+- Size: small blocks nothing · normal 2×2 m · large 4×4 m · huge 8×8 m · swarm blocks nothing.
+- Tougher or weaker: `add-monster ... --ferocity N --hp N` changes that encounter only.
+- An attack that gives a condition the PC already has: the player picks another. With all six, lose D6 WP instead.
 
 Damage dice, damage bonus, armour and weapon breakage are yours to apply; the tool does not roll them.
 

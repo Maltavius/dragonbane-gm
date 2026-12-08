@@ -272,7 +272,7 @@ When the PC dies (see Stakes & Death / 0-HP rules in CLAUDE.md):
 
 Execute comprehensive save workflow:
 
-**Kit progression `skill-marks` (Drakar och Demoner):** the save closes the session's
+**Kit progression `skill-marks` (Dragonbane):** the save closes the session's
 experience first. Follow "end of session" in the `gm-skills` skill: the questions, the
 player's choice of skills (companions too), then the improvement rolls. Do this once per
 session; if play only pauses, ask whether the session is over before asking the questions.

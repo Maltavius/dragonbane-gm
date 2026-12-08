@@ -268,7 +268,7 @@ def validate_campaign_overview(data: Dict[str, Any]) -> Tuple[bool, List[str]]:
 
 
 def _roll_under_sheet_errors(data: Dict[str, Any]) -> List[str]:
-    """Type checks for the values the dice read off a Drakar och Demoner sheet."""
+    """Type checks for the values the dice read off a roll-under sheet."""
     attributes = set(ROLL_UNDER_CONDITIONS.values())
     errors = []
     stats = data.get('stats') or {}
@@ -279,14 +279,14 @@ def _roll_under_sheet_errors(data: Dict[str, Any]) -> List[str]:
         if type(value) is not int:
             errors.append(f"Character: skills.{name} must be a number")
     for name, entry in (data.get('secondary_skills') or {}).items():
-        if (not isinstance(entry, dict) or type(entry.get('fv')) is not int
+        if (not isinstance(entry, dict) or type(entry.get('value')) is not int
                 or entry.get('attribute') not in attributes):
-            errors.append(f"Character: secondary_skills.{name} needs a numeric fv and an attribute")
-    for piece in ('rustning', 'hjalm'):
+            errors.append(f"Character: secondary_skills.{name} needs a numeric value and an attribute")
+    for piece in ('armor', 'helmet'):
         worn = data.get(piece)
-        if worn and not (isinstance(worn, dict) and type(worn.get('skyddsvarde')) is int
-                         and isinstance(worn.get('nackdel_pa'), list)):
-            errors.append(f"Character: {piece} needs skyddsvarde and a nackdel_pa list")
+        if worn and not (isinstance(worn, dict) and type(worn.get('rating')) is int
+                         and isinstance(worn.get('bane_on'), list)):
+            errors.append(f"Character: {piece} needs rating and a bane_on list")
     return errors
 
 

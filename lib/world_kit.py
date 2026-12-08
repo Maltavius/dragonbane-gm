@@ -35,6 +35,7 @@ sys.path.insert(0, str(Path(__file__).parent))
 from json_ops import JsonOperations
 from campaign_manager import CampaignManager
 from game_core import make_progression, opposed_check, resolve_check
+from terms import Terms
 
 
 DEFAULT_RULESET = {
@@ -112,6 +113,10 @@ class WorldKit:
         """Whether the optional push-your-roll rule is on (d20-roll-under)."""
         return self.ruleset.get("push_rolls") is True
 
+    def terms(self) -> Terms:
+        """The words of the user's rulebook (see terms.py)."""
+        return Terms(self.ruleset.get("terms"))
+
     def uses_levels(self) -> bool:
         """False when the kit has no level or XP to show or award."""
         return self.progression.name != 'skill-marks'
@@ -165,17 +170,17 @@ class WorldKit:
 
     def ability_effects(self) -> List[Dict[str, str]]:
         """Fixed boons/banes from abilities:
-        `{"ability": "Simfötter", "skill": "Simma", "effect": "fördel"}`."""
+        `{"ability": "...", "skill": "...", "effect": "boon" | "bane"}`."""
         raw = self.ruleset.get("ability_effects") or []
         return [e for e in raw if isinstance(e, dict)
                 and e.get("ability") and e.get("skill")
-                and e.get("effect") in ("fördel", "nackdel")]
+                and e.get("effect") in ("boon", "bane")]
 
     def skill_attribute(self, skill: str) -> Optional[str]:
         """The attribute a declared skill is based on, or None if undeclared.
 
-        Reads `"skills": [{"name": "Smyga", "attribute": "SMI"}]` or the dict
-        form `{"Smyga": "SMI"}`.
+        Reads `"skills": [{"name": "...", "attribute": "AGL"}]` or the dict
+        form `{"name": "AGL"}`.
         """
         raw = self.ruleset.get("skills") or []
         if isinstance(raw, dict):

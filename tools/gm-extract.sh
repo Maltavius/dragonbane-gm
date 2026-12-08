@@ -611,7 +611,7 @@ case "$1" in
         ;;
 
     write-abilities|write-monsters)
-        # Drakar och Demoner: read abilities / monsters straight from PDFs into
+        # Dragonbane: read abilities / monsters straight from PDFs into
         # the ACTIVE campaign. Earlier files win on duplicate names.
         verb="$1"; shift
         if [ "$#" -lt 1 ]; then
@@ -625,7 +625,7 @@ case "$1" in
                 *) pdfs+=("$CALLER_PWD/$pdf") ;;
             esac
         done
-        $PYTHON_CMD "$LIB_DIR/dod_books.py" "${verb#write-}" "${pdfs[@]}"
+        $PYTHON_CMD "$LIB_DIR/dragonbane_books.py" "${verb#write-}" "${pdfs[@]}"
         ;;
 
     stat-npcs)

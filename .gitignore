@@ -37,6 +37,7 @@ source-material/*
 
 # Claude Code Local Settings
 .claude/settings.local.json
+CLAUDE.local.md
 
 # Third-party skill installs (per-user, not project code)
 .agents/

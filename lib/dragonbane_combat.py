@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """
-Drakar och Demoner combat on top of the persisted combat state.
+Dragonbane combat on top of the persisted combat state.
 
 Initiative is a deck of cards 1-10, redrawn every round, lowest first. A monster
-draws one card per point of Handlingskraft. Monster attacks come from its T6 table,
-hit automatically and never repeat twice in a row. The PC's KP stays on the
+draws one card per point of ferocity. Monster attacks come from its D6 table,
+hit automatically and never repeat twice in a row. The PC's HP stays on the
 character sheet; combat state only points at it.
 """
 
@@ -16,12 +16,17 @@ sys.path.insert(0, str(Path(__file__).parent))
 
 from combat_manager import CombatManager
 from dice import DiceRoller
+from world_kit import WorldKit
 
 CARDS = range(1, 11)
 _roller = DiceRoller()
 
 
-class DodCombat(CombatManager):
+class DragonbaneCombat(CombatManager):
+    def __init__(self, world_state_dir: str = None):
+        super().__init__(world_state_dir)
+        self.terms = WorldKit(world_state_dir).terms()
+
     def start(self) -> Dict[str, Any]:
         data = super().start()
         data['turns'] = []
@@ -61,41 +66,41 @@ class DodCombat(CombatManager):
 
     def add_enemy(self, name: str, hp: int, group: str = None,
                   side: str = 'enemy') -> Dict[str, Any]:
-        """An SLP or animal. Members of a `group` share one initiative card."""
+        """An NPC or animal. Members of a `group` share one initiative card."""
         data = self._active()
         return self._append(data, {
             'name': self._unique(data, name), 'side': side, 'group': group,
             'hp_current': int(hp), 'hp_max': int(hp), 'conditions': []})
 
-    def add_monster(self, name: str, label: str = None, handlingskraft: int = None,
-                    kp: int = None) -> Dict[str, Any]:
-        """A monster from monsters.json. `handlingskraft` and `kp` change this
+    def add_monster(self, name: str, label: str = None, ferocity: int = None,
+                    hp: int = None) -> Dict[str, Any]:
+        """A monster from monsters.json. `ferocity` and `hp` change this
         encounter only."""
         wanted = ''.join(name.split()).casefold()
         entry = next((m for m in self.json_ops.load_json('monsters.json') or []
-                      if ''.join(m['namn'].split()).casefold() == wanted), None)
+                      if ''.join(m['name'].split()).casefold() == wanted), None)
         if entry is None:
             raise ValueError(f"no monster '{name}' in monsters.json - read the books in "
                              f"with `gm-extract.sh write-monsters <pdf>`")
         data = self._active()
-        points = kp if kp is not None else entry['kp']
+        points = hp if hp is not None else entry['hp']
         return self._append(data, {
-            'name': self._unique(data, label or entry['namn']), 'side': 'enemy',
-            'monster': entry['namn'], 'hp_current': points, 'hp_max': points,
-            'handlingskraft': handlingskraft or entry['handlingskraft'],
+            'name': self._unique(data, label or entry['name']), 'side': 'enemy',
+            'monster': entry['name'], 'hp_current': points, 'hp_max': points,
+            'ferocity': ferocity or entry['ferocity'],
             'conditions': [], 'last_attack': None,
-            **{k: entry.get(k) for k in ('storlek', 'forflyttning', 'skydd',
-                                         'formagor', 'attacker')}})
+            **{k: entry.get(k) for k in ('size', 'movement', 'armor',
+                                         'abilities', 'attacks')}})
 
     def modify_hp(self, name: str, delta: int):
         data = self._load()
         c = self._find(data, name)
         if c is not None and c.get('side') == 'pc':
-            raise ValueError("the PC's KP is on the sheet - use gm-player.sh hp")
+            raise ValueError("the PC's HP is on the sheet - use gm-player.sh hp")
         return super().modify_hp(name, delta)
 
     def _standing(self, combatant: Dict[str, Any]) -> bool:
-        # A PC at 0 KP still has a turn: the death roll.
+        # A PC at 0 HP still has a turn: the death roll.
         return combatant.get('side') == 'pc' or combatant.get('hp_current', 1) > 0
 
     # --- initiative ---
@@ -109,13 +114,13 @@ class DodCombat(CombatManager):
                 continue
             unit = units.setdefault(c.get('group') or c['name'], {'names': [], 'cards': 1})
             unit['names'].append(c['name'])
-            unit['cards'] = max(unit['cards'], c.get('handlingskraft') or 1)
+            unit['cards'] = max(unit['cards'], c.get('ferocity') or 1)
         if not units:
             raise ValueError("nobody is in the fight")
         needed = sum(u['cards'] for u in units.values())
         if needed > len(CARDS):
             raise ValueError(f"{needed} cards needed but there are only {len(CARDS)} - "
-                             f"let identical SLP share a card with --group")
+                             f"let identical NPCs share a card with --group")
 
         deck, drawn = list(CARDS), {}
         for name, cards in (chosen or {}).items():
@@ -161,10 +166,10 @@ class DodCombat(CombatManager):
 
     # --- monster attacks ---
     def attack(self, name: str, choose: int = None) -> Dict[str, Any]:
-        """The monster's next attack: rolled on T6, or `choose`n. No roll to hit."""
+        """The monster's next attack: rolled on D6, or `choose`n. No roll to hit."""
         data = self._load()
         c = self._find(data, name)
-        if c is None or not c.get('attacker'):
+        if c is None or not c.get('attacks'):
             raise ValueError(f"'{name}' is not a monster in this fight")
         if not self._standing(c):
             raise ValueError(f"{c['name']} is down")
@@ -180,14 +185,14 @@ class DodCombat(CombatManager):
                 number = number % 6 + 1
         c['last_attack'] = number
         self._save(data)
-        found = next(a for a in c['attacker'] if a['t6'] == number)
+        found = next(a for a in c['attacks'] if a['d6'] == number)
         return {'monster': c['name'], 'rolled': rolled, **found}
 
     def header(self) -> str:
         data = self._load()
         if not data.get('combatants'):
-            return "(no active combat)"
-        lines = [f"⚔ STRID — runda {data.get('round', 1)}"]
+            return self.terms.ui('no_combat')
+        lines = [f"⚔ {self.terms.ui('combat', round=data.get('round', 1))}"]
         for i, turn in enumerate(data.get('turns') or []):
             marker = '>' if i == data.get('turn_index', 0) else ' '
             lines.append(f"{marker} {turn['card']:>2}  {', '.join(turn['names'])}")
@@ -195,16 +200,17 @@ class DodCombat(CombatManager):
             if c.get('side') == 'pc':
                 sheet = self._sheet()
                 hp = sheet.get('hp') or {}
-                kp, conditions = f"{hp.get('current')}/{hp.get('max')}", sheet.get('conditions')
+                points, conditions = f"{hp.get('current')}/{hp.get('max')}", sheet.get('conditions')
             else:
-                kp, conditions = f"{c['hp_current']}/{c['hp_max']}", c.get('conditions')
+                points, conditions = f"{c['hp_current']}/{c['hp_max']}", c.get('conditions')
             extra = ""
             if c.get('monster'):
-                extra = (f", HK {c['handlingskraft']}, {c.get('storlek')}, "
-                         f"förfl. {c.get('forflyttning')}, skydd {c.get('skydd') or '—'}")
+                extra = (f", {self.terms.ui('ferocity')} {c['ferocity']}, {c.get('size')}, "
+                         f"{self.terms.ui('movement')} {c.get('movement')}, "
+                         f"{self.terms.ui('armor')} {c.get('armor') or '—'}")
             marks = f" [{', '.join(conditions)}]" if conditions else ""
             down = '' if (c.get('side') == 'pc' or c['hp_current'] > 0) else ' 💀'
-            lines.append(f"  {c['name']}: {kp} KP{extra}{marks}{down}")
+            lines.append(f"  {c['name']}: {points} {self.terms.ui('hp')}{extra}{marks}{down}")
         return "\n".join(lines)
 
 
@@ -223,15 +229,15 @@ def main(argv: List[str], json_mode: bool) -> None:
     import json
     from cli_output import emit, emit_error
 
-    parser = argparse.ArgumentParser(description="Drakar och Demoner combat")
+    parser = argparse.ArgumentParser(description="Dragonbane combat")
     sub = parser.add_subparsers(dest='action', required=True)
     for name in ('start', 'add-pc', 'next-turn', 'header', 'status', 'end'):
         sub.add_parser(name)
     p = sub.add_parser('add-enemy'); p.add_argument('name'); p.add_argument('hp', type=int)
-    p.add_argument('--group', help='SLP in one group share an initiative card')
+    p.add_argument('--group', help='NPCs in one group share an initiative card')
     p.add_argument('--ally', action='store_true')
     p = sub.add_parser('add-monster'); p.add_argument('name'); p.add_argument('--label')
-    p.add_argument('--handlingskraft', type=int); p.add_argument('--kp', type=int)
+    p.add_argument('--ferocity', type=int); p.add_argument('--hp', type=int)
     p = sub.add_parser('initiative')
     p.add_argument('--card', action='append', default=[], metavar='NAME=N',
                    help='Fix a card (surprise attack, failed ambush)')
@@ -242,7 +248,7 @@ def main(argv: List[str], json_mode: bool) -> None:
     p.add_argument('op', choices=['add', 'remove']); p.add_argument('condition')
     args = parser.parse_args(argv)
 
-    m = DodCombat()
+    m = DragonbaneCombat()
     try:
         if args.action in ('header', 'status'):
             print(m.header())
@@ -255,7 +261,7 @@ def main(argv: List[str], json_mode: bool) -> None:
             out = m.add_enemy(args.name, args.hp, args.group,
                               'ally' if args.ally else 'enemy')
         elif args.action == 'add-monster':
-            out = m.add_monster(args.name, args.label, args.handlingskraft, args.kp)
+            out = m.add_monster(args.name, args.label, args.ferocity, args.hp)
         elif args.action == 'initiative':
             out = m.initiative(_chosen(args.card))
         elif args.action == 'next-turn':
@@ -276,9 +282,10 @@ def main(argv: List[str], json_mode: bool) -> None:
     if json_mode:
         emit(out, json_mode=True)
     elif args.action == 'attack':
-        how = f"T6: {out['rolled']} → {out['t6']}" if out['rolled'] else f"vald: {out['t6']}"
-        print(f"⚔ {out['monster']} ({how}) {out['namn']}\n{out['text']}\n"
-              f"Träffar automatiskt.")
+        how = (m.terms.ui('rolled', rolled=out['rolled'], number=out['d6']) if out['rolled']
+               else m.terms.ui('chosen', number=out['d6']))
+        print(f"⚔ {out['monster']} ({how}) {out['name']}\n{out['text']}\n"
+              f"{m.terms.ui('auto_hit')}")
     elif args.action == 'end':
         print(json.dumps(out, indent=2, ensure_ascii=False))
     else:

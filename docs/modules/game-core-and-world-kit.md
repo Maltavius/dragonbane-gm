@@ -6,9 +6,10 @@ sources:
   - { resource: /lib/game_core.py }
   - { resource: /lib/world_kit.py }
   - { resource: /lib/roll_under.py }
-  - { resource: /lib/dod_combat.py }
-  - { resource: /lib/dod_books.py }
-  - { resource: /lib/dod_chargen.py }
+  - { resource: /lib/dragonbane_combat.py }
+  - { resource: /lib/terms.py }
+  - { resource: /lib/dragonbane_books.py }
+  - { resource: /lib/dragonbane_chargen.py }
   - { resource: /lib/overview_seed.py }
 generated: { by: claude-opus-4-8[1m], at: 2026-08-15T16:22:00Z }
 ---
@@ -72,10 +73,16 @@ The `model` argument is optional on both and defaults to `d20-vs-dc`, which is w
 pre-existing caller — including the whole `dnd5e` path — is unaffected. `WorldKit.resolve()`
 and `WorldKit.oppose()` are the doors that supply the campaign's model.
 
-## `d20-roll-under`: Drakar och Demoner
+## `d20-roll-under`: Dragonbane
+
+Code, commands and saved keys are English (`STR` ... `CHA`, condition ids such as `dazed`).
+The words of the user's book, in any language, are the campaign's `ruleset.json` → `terms`,
+read through `lib/terms.py` (`WorldKit.terms()`): they are accepted as input, written on
+sheets as condition names, and used for every printed line, including the status line.
+`game_core` only ever sees ids. See [the schema reference](../schema-reference.md).
 
 The skill value is passed as `modifier` and `dc` is ignored. A 1 always succeeds
-(*drakslag*), a 20 always fails (*demonslag*). `advantage` may be a list: boons and banes
+(dragon), a 20 always fails (demon). `advantage` may be a list: boons and banes
 cancel one for one and each one left over adds a d20, keeping the lowest for a boon and the
 highest for a bane. Six conditions (`ROLL_UNDER_CONDITIONS`) each add one bane on rolls
 against one attribute, when the caller passes `attribute` and `conditions`. On top of the
@@ -105,17 +112,17 @@ party may push, or either side of an open contest. A tie cannot be pushed.
 `dice.py` alone bypasses everything below.
 
 - **Value:** the sheet's `stats`, `skills` or `secondary_skills`. A missing value is an
-  error, never a guess. `--fv` is required for NPCs and overrides the sheet for the PC.
+  error, never a guess. `--value` is required for NPCs and overrides the sheet for the PC.
 - **Skill → attribute:** `ruleset.skills`, else the secondary skill's own entry on the sheet.
-- **Automatic modifiers, each with its reason in the output:** conditions; `rustning` /
-  `hjalm` `nackdel_pa` (`avståndsattacker` covers skills marked `ranged`, or `--avstand`);
+- **Automatic modifiers, each with its reason in the output:** conditions; `armor` /
+  `helmet` `bane_on` (`ranged_attacks` covers skills marked `ranged`, or `--ranged`);
   `ruleset.ability_effects` matched against the sheet's `features`. Armour and abilities
   apply to skill rolls only.
-- **Writes:** death-roll counts, T6 KP after three successes, and improvement marks
-  (`forbattringskryss`) for a dragon or demon on a skill. Three failed death rolls are
+- **Writes:** death-roll counts, D6 HP after three successes, and improvement marks
+  (`improvement_marks`) for a dragon or demon on a skill. Three failed death rolls are
   reported, not persisted as death.
 
-`PlayerManager.modify_hp` keeps the count honest under this model: damage at 0 KP is a
+`PlayerManager.modify_hp` keeps the count honest under this model: damage at 0 HP is a
 failed death roll, and any healing above 0 clears it.
 
 Advancement is also there, under progression model `skill-marks` (no level or XP; XP awards
@@ -124,34 +131,36 @@ per mark, higher than the value raises it, cap 18, marks erased), `teacher`, and
 `--member` runs these and skill checks on a companion's sheet. The player answers the
 questions, as `gm-skills` describes. A hero ability at 18 is announced, not added.
 
-`carry_load` computes encumbrance, shown in the scene brief as `Packning: used/capacity`.
+`carry_load` computes encumbrance, shown in the scene brief as `Encumbrance: used/capacity`.
 
 ## Roll-under combat and book data
 
-`combat_manager.py` hands over to `lib/dod_combat.py` when the kit is `d20-roll-under`.
-Initiative is cards 1-10 redrawn each round, one per Handlingskraft for a monster, one
-shared per `--group`. Monster attacks come from the T6 table, hit automatically and never
-repeat the previous one. The PC's KP stays on the sheet. Damage dice, damage bonus, armour
+`combat_manager.py` hands over to `lib/dragonbane_combat.py` when the kit is `d20-roll-under`.
+Initiative is cards 1-10 redrawn each round, one per point of ferocity for a monster, one
+shared per `--group`. Monster attacks come from the D6 table, hit automatically and never
+repeat the previous one. The PC's HP stays on the sheet. Damage dice, damage bonus, armour
 and weapon breakage are not computed.
 
-`lib/dod_books.py` (`gm-extract.sh write-abilities` / `write-monsters`) reads the PDFs by
-font and column, with no LLM or RAG, into the campaign's `abilities.json` /
+`lib/dragonbane_books.py` (`gm-extract.sh write-abilities` / `write-monsters`) reads the PDFs by
+font and column (the heading words and typefaces of the Swedish
+edition), with no LLM or RAG, into the campaign's `abilities.json` /
 `monsters.json`. Earlier files win on duplicate names, and editions can differ. It reports
 unread **page numbers** only, never names or text, and some pages do not parse: check the
 report. Book text stays in the campaign folder, never in the repo.
 
 With the `player_rolls` preference on, a PC `check` / `opposed` / `push` / `death` without
-`--slag` only previews what to throw; `--slag` takes 1-20, `drakslag` or `demonslag`.
+`--die` only previews what to throw; `--die` takes 1-20, `dragon`, `demon` or the book's words.
 
-A starting ruleset is in `world-kits/drakar-och-demoner/ruleset.json`.
+`world-kits/dragonbane/ruleset.json` holds the structure only: skills, `terms` and `creation`
+come from the user's book, and nothing generates them yet.
 
 ## Roll-under character creation
 
-`lib/dod_chargen.py` (`gm-chargen.sh`) rolls and calculates; the player chooses, and a
-random table is used only with `--sla`. Attributes are rolled once, in sheet order, with one
+`lib/dragonbane_chargen.py` (`gm-chargen.sh`) rolls and calculates; the player chooses, and a
+random table is used only with `--roll`. Attributes are rolled once, in sheet order, with one
 swap. Numbers come from `ruleset.creation`. The book's tables (kin, professions, gear,
 names) are **not in the repo**: they are read from
-`world-kits/drakar-och-demoner/private/chargen.json`, which git ignores, so a fresh clone
+`world-kits/dragonbane/private/chargen.json`, which git ignores, so a fresh clone
 cannot create a character until that file is copied over. Spells are free text.
 
 ## Ruleset syntax is normalized before the core sees it

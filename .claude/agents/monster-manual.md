@@ -18,14 +18,14 @@ Never use the D&D API, WebFetch, AC, CR, XP, the scaling tables further down, or
 1. **Monsters** are in the campaign's `monsters.json`, read from the user's own books:
    ```bash
    M="world-state/campaigns/$(cat world-state/active-campaign.txt)/monsters.json"
-   jq -r '.[].namn' "$M"                              # names, in the book's language
-   jq --arg n "<exact name>" '.[] | select(.namn == $n)' "$M"
+   jq -r '.[].name' "$M"                              # names, in the book's language
+   jq --arg n "<exact name>" '.[] | select(.name == $n)' "$M"
    ```
    Report the entry as it stands, including its attack table and page. Add it to a fight with `bash tools/gm-combat.sh add-monster "<exact name>"`. A monster does not roll to hit: `gm-combat.sh attack` rolls its table.
-2. **Not in the file?** It may be an ordinary SLP/NPC or animal, which rolls to hit like a player character. Search the book (`bash tools/gm-search.sh "<creature>" --rag-only`, in the book's language) and report only the values printed there.
+2. **Not in the file?** It may be an ordinary NPC or animal, which rolls to hit like a player character. Search the book (`bash tools/gm-search.sh "<creature>" --rag-only`, in the book's language) and report only the values printed there.
 3. **Still nothing?** Say that no stats were found. If asked to improvise, base it on a named entry from `monsters.json` and label it as improvised.
 
-To make an encounter tougher or weaker, use `add-monster ... --handlingskraft N --kp N` (that encounter only).
+To make an encounter tougher or weaker, use `add-monster ... --ferocity N --hp N` (that encounter only).
 
 Your answer goes to the GM, not the player. Give it in the language of the session, with game terms exactly as the book spells them.
 

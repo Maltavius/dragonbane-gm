@@ -1,0 +1,14 @@
+{
+  "name": "Dragonbane",
+  "kit": "dragonbane",
+  "stat_schema": {
+    "attributes": ["STR", "CON", "AGL", "INT", "WIL", "CHA"],
+    "vitals": ["hp", "wp"]
+  },
+  "progression": {"model": "skill-marks"},
+  "resolution": {"model": "d20-roll-under"},
+  "push_rolls": true,
+  "skills": [],
+  "ability_effects": [],
+  "terms": {}
+}

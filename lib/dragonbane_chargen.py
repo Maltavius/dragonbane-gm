@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """
-Drakar och Demoner character creation: the code rolls and calculates, the player
+Dragonbane character creation: the code rolls and calculates, the player
 chooses. A random table is used only when the player asks for it.
 
 Numbers (ages, base chance, movement, damage bonus) come from `ruleset.json` ->
 `creation`. The book's tables (kin, professions, gear, names) are copyrighted and
-live outside the repo in world-kits/drakar-och-demoner/private/chargen.json.
+live outside the repo in world-kits/dragonbane/private/chargen.json.
+Keys and steps are English; names in the tables are the book's own.
 The half-built character is kept in the campaign's chargen.json until `finish`.
 """
 
@@ -13,6 +14,7 @@ import argparse
 import contextlib
 import io
 import json
+import re
 import sys
 from pathlib import Path
 from typing import Any, Dict, List, Optional
@@ -21,12 +23,12 @@ sys.path.insert(0, str(Path(__file__).parent))
 
 from cli_output import emit, emit_error, strip_json_flag, wants_json
 from dice import DiceRoller
-from game_core import ROLL_UNDER_CONDITIONS, ROLL_UNDER_MODEL, carry_load, mark_boxes
+from game_core import ROLL_UNDER_MODEL, carry_load, mark_boxes
 from player_manager import PlayerManager
+from terms import ATTRIBUTE_IDS as ATTRIBUTES
 
-DATA_FILE = Path(__file__).parent.parent / "world-kits/drakar-och-demoner/private/chargen.json"
+DATA_FILE = Path(__file__).parent.parent / "world-kits/dragonbane/private/chargen.json"
 DRAFT = "chargen.json"
-ATTRIBUTES = tuple(ROLL_UNDER_CONDITIONS.values())
 _roller = DiceRoller()
 
 
@@ -44,7 +46,7 @@ def _match(name: str, options, what: str) -> str:
 def _ask(choice, roll: bool, what: str) -> None:
     """Either the player gives a value or asks for the table, never both or neither."""
     if bool(choice) == bool(roll):
-        raise ValueError(f"give {what}, or ask for the table with --sla (not both)")
+        raise ValueError(f"give {what}, or ask for the table with --roll (not both)")
 
 
 def lookup(table: List[list], value: int):
@@ -61,8 +63,9 @@ class CharGen:
             raise ValueError(f"this campaign does not use {ROLL_UNDER_MODEL}")
         self.rules = self.kit.ruleset.get("creation")
         if not self.rules:
-            raise ValueError("ruleset.json has no 'creation' rules - copy them from "
-                             "world-kits/drakar-och-demoner/ruleset.json")
+            raise ValueError("ruleset.json has no 'creation' rules - see "
+                             "docs/schema-reference.md")
+        self.terms = self.kit.terms()
         path = Path(data_file or DATA_FILE)
         if not path.is_file():
             raise ValueError(f"the creation tables are missing: {path} (they are not "
@@ -91,29 +94,29 @@ class CharGen:
         return draft[key]
 
     def _profession(self, draft) -> Dict[str, Any]:
-        name = self._need(draft, 'class', 'yrke')
+        name = self._need(draft, 'class', 'profession')
         return next(p for p in self.data['professions'] if p['name'] == name)
 
     # --- steps; each takes the player's choice, or `roll` for the table ---
     def kin(self, choice: str = None, roll: bool = False):
-        _ask(choice, roll, "a släkte")
+        _ask(choice, roll, "a kin")
         draft = self.draft()
         rows = self.rules['kin']
         if choice:
-            name = _match(choice, [r['name'] for r in rows], 'släkte')
+            name = _match(choice, [r['name'] for r in rows], 'kin')
         else:
             result = _die(rows[-1]['max_roll'])
             name = next(r['name'] for r in rows if result <= r['max_roll'])
         # A name stays: the player may have chosen it independently of the kin.
         draft['race'] = name
         self._save(draft)
-        return {'släkte': name, 'förmågor': self.data['kin'][name]['abilities']}
+        return {'kin': name, 'abilities': self.data['kin'][name]['abilities']}
 
     def profession(self, choice: str = None, school: str = None, roll: bool = False):
-        _ask(choice, roll, "an yrke")
+        _ask(choice, roll, "a profession")
         draft = self.draft()
         names = [p['name'] for p in self.data['professions']]
-        name = _match(choice, names, 'yrke') if choice else names[_die(len(names)) - 1]
+        name = _match(choice, names, 'profession') if choice else names[_die(len(names)) - 1]
         for key in ('class', 'school', 'ability', 'skills', 'gear', 'spells'):
             draft.pop(key, None)
         draft['class'] = name
@@ -121,37 +124,37 @@ class CharGen:
         if found.get('schools'):
             if not school:
                 self._save(draft)
-                return {'yrke': name, 'välj skola': list(found['schools'])}
-            draft['school'] = _match(school, found['schools'], 'skola')
+                return {'profession': name, 'choose_school': list(found['schools'])}
+            draft['school'] = _match(school, found['schools'], 'school')
         elif len(found['abilities']) == 1:
             draft['ability'] = found['abilities'][0]
         self._save(draft)
         skills = found['schools'][draft['school']] if found.get('schools') else found['skills']
-        return {'yrke': name, 'färdigheter': skills, 'hjälteförmåga': found['abilities']}
+        return {'profession': name, 'skills': skills, 'heroic_abilities': found['abilities']}
 
     def ability(self, choice: str):
         draft = self.draft()
-        draft['ability'] = _match(choice, self._profession(draft)['abilities'], 'hjälteförmåga')
+        draft['ability'] = _match(choice, self._profession(draft)['abilities'], 'heroic ability')
         self._save(draft)
-        return {'hjälteförmåga': draft['ability']}
+        return {'heroic_ability': draft['ability']}
 
     def age(self, choice: str = None, roll: bool = False):
-        _ask(choice, roll, "an ålder")
+        _ask(choice, roll, "an age")
         draft = self.draft()
         rows = self.rules['ages']
         if choice:
-            name = _match(choice, [r['name'] for r in rows], 'ålder')
+            name = _match(choice, [r['name'] for r in rows], 'age')
         else:
             result = _die(rows[-1]['max_roll'])
             name = next(r['name'] for r in rows if result <= r['max_roll'])
-        draft['alder'] = name
+        draft['age'] = name
         draft.pop('skills', None)
         self._save(draft)
         row = self._age(draft)
-        return {'ålder': name, 'tränade färdigheter': row['trained'], 'justering': row['modifiers']}
+        return {'age': name, 'trained_skills': row['trained'], 'modifiers': row['modifiers']}
 
     def _age(self, draft):
-        name = self._need(draft, 'alder', 'alder')
+        name = self._need(draft, 'age', 'age')
         return next(r for r in self.rules['ages'] if r['name'] == name)
 
     def name(self, choice: str = None, surname: str = None, roll: bool = False,
@@ -164,7 +167,7 @@ class CharGen:
         draft = self.draft()
         first = choice
         if not first:
-            names = self.data['kin'][self._need(draft, 'race', 'slakte')]['names']
+            names = self.data['kin'][self._need(draft, 'race', 'kin')]['names']
             first = names[_die(len(names)) - 1]
         if roll_surname:
             options = self._profession(draft)['surnames']
@@ -173,7 +176,7 @@ class CharGen:
             first = f"{first} {surname}"
         draft['name'] = first
         self._save(draft)
-        return {'namn': first}
+        return {'name': first}
 
     def attributes(self):
         """Roll all six, in sheet order. Once only."""
@@ -183,27 +186,36 @@ class CharGen:
         draft['rolled'] = {a: _roller.roll(self.rules['attribute_roll'])['total']
                            for a in ATTRIBUTES}
         self._save(draft)
-        return {'grundegenskaper': draft['rolled']}
+        return {'attributes': self._shown(draft['rolled'])}
 
     def swap(self, first: str, second: str):
         """Let two rolled values trade places. Once only."""
         draft = self.draft()
-        rolled = self._need(draft, 'rolled', 'egenskaper')
+        rolled = self._need(draft, 'rolled', 'attributes')
         if draft.get('swapped'):
             raise ValueError("two values have already been swapped")
-        a = _match(first, ATTRIBUTES, 'grundegenskap')
-        b = _match(second, ATTRIBUTES, 'grundegenskap')
+        a, b = self._attribute(first), self._attribute(second)
         if a == b:
             raise ValueError("choose two different attributes")
         rolled[a], rolled[b] = rolled[b], rolled[a]
         draft['swapped'] = True
         draft.pop('skills', None)
         self._save(draft)
-        return {'grundegenskaper': rolled}
+        return {'attributes': self._shown(rolled)}
+
+    def _attribute(self, text: str) -> str:
+        found = self.terms.attribute_id(text)
+        if found is None:
+            names = ', '.join(self.terms.attribute(a) for a in ATTRIBUTES)
+            raise ValueError(f"unknown attribute '{text}' - choose one of: {names}")
+        return found
+
+    def _shown(self, values: Dict[str, int]) -> Dict[str, int]:
+        return {self.terms.attribute(a): v for a, v in values.items()}
 
     def stats(self, draft) -> Dict[str, int]:
         """Rolled values adjusted for age, never above 18."""
-        rolled = self._need(draft, 'rolled', 'egenskaper')
+        rolled = self._need(draft, 'rolled', 'attributes')
         mods = self._age(draft)['modifiers']
         return {a: min(18, rolled[a] + mods.get(a, 0)) for a in ATTRIBUTES}
 
@@ -221,10 +233,10 @@ class CharGen:
         found = self._profession(draft)
         school = draft.get('school')
         if found.get('schools') and not school:
-            raise ValueError("choose a school of magic with `yrke` first")
+            raise ValueError("choose a school of magic with `profession` first")
         listed = found['schools'][school] if school else found['skills']
         allowed = self.kit.skills() + ([school] if school else [])
-        picked = [_match(s, allowed, 'färdighet') for s in chosen]
+        picked = [_match(s, allowed, 'skill') for s in chosen]
         wanted = self._age(draft)['trained']
         required = self.rules['profession_skills_required']
         if len(set(picked)) != len(picked) or len(picked) != wanted:
@@ -235,7 +247,7 @@ class CharGen:
             raise ValueError(f"the school {school} must be one of the trained skills")
         draft['skills'] = picked
         self._save(draft)
-        return {'färdigheter': {s: v for s, v in self.skill_values(draft, picked).items()
+        return {'skills': {s: v for s, v in self.skill_values(draft, picked).items()
                                 if s in picked}}
 
     def spells(self, spells: List[str], tricks: List[str]):
@@ -247,11 +259,11 @@ class CharGen:
             raise ValueError("a new magician has 3 spells and 3 tricks")
         draft['spells'] = spells + tricks
         self._save(draft)
-        return {'besvärjelser': spells, 'trolleritrick': tricks}
+        return {'spells': spells, 'tricks': tricks}
 
     def gear(self, number: int = None, choices: List[str] = (), roll: bool = False):
         """The profession's gear set for `number` (1-2, 3-4, 5-6), chosen or rolled
-        on T6. Dice for rations and silver are always rolled."""
+        on D6. Dice for rations and silver are always rolled."""
         _ask(number, roll, "a gear set (1-6)")
         draft = self.draft()
         found = self._profession(draft)
@@ -266,38 +278,38 @@ class CharGen:
                 options = item.split('/')
                 item = next((o for o in options if o.casefold() in picks), None)
                 if item is None:
-                    raise ValueError(f"choose one of {' / '.join(options)} with --val "
+                    raise ValueError(f"choose one of {' / '.join(options)} with --choose "
                                      f"(gear roll {number})")
-            words = item.split(' ', 1)
-            if words[0][:1] == 'T' and words[0][1:].isdigit():
-                item = f"{_die(int(words[0][1:]))} {words[1]}"
+            dice = re.match(rf"(?:D|{re.escape(self.terms.dice('letter'))})(\d+) (.+)", item)
+            if dice:
+                item = f"{_die(int(dice.group(1)))} {dice.group(2)}"
             items.append(item)
         draft['gear'] = {'items': items, 'silver': _roller.roll(found['silver'])['total']}
         self._save(draft)
-        return {'slag': number, 'ägodelar': items, 'silver': draft['gear']['silver']}
+        return {'roll': number, 'items': items, 'silver': draft['gear']['silver']}
 
     def roll_appearance(self) -> str:
-        """Three T20 rolls on the appearance table; identical results count once."""
+        """Three D20 rolls on the appearance table; identical results count once."""
         table = self.data['appearances']
         rolled = [table[_die(len(table)) - 1] for _ in range(3)]
         return ", ".join(dict.fromkeys(rolled))
 
     def detail(self, kind: str, text: str = None, none: bool = False, roll: bool = False):
-        """Weakness, memento or appearance: write your own, roll T20, or skip.
+        """Weakness, memento or appearance: write your own, roll D20, or skip.
         A rolled appearance is three rolls (`roll_appearance`)."""
         if sum((bool(text), none, roll)) != 1:
-            raise ValueError(f"for {kind}: write your own, --sla, or --ingen")
-        table, key = {'svaghet': ('weaknesses', 'svaghet'),
-                      'minnessak': ('mementos', 'minnessak'),
-                      'utseende': ('appearances', 'utseende')}[kind]
+            raise ValueError(f"for {kind}: write your own, --roll, or --none")
+        table = {'weakness': 'weaknesses', 'memento': 'mementos',
+                 'appearance': 'appearances'}[kind]
+        key = kind
         draft = self.draft()
         if none:
-            if kind == 'utseende':
-                raise ValueError("utseende is not optional")
+            if kind == 'appearance':
+                raise ValueError("appearance is not optional")
             draft[key] = None
         elif not roll:
             draft[key] = text
-        elif kind == 'utseende':
+        elif kind == 'appearance':
             draft[key] = self.roll_appearance()
         else:
             draft[key] = self.data[table][_die(len(self.data[table])) - 1]
@@ -307,15 +319,15 @@ class CharGen:
     # --- the sheet ---
     def finish(self, replace: bool = False) -> Dict[str, Any]:
         draft = self.draft()
-        for key, step in (('race', 'slakte'), ('class', 'yrke'), ('alder', 'alder'),
-                          ('name', 'namn'), ('rolled', 'egenskaper'),
-                          ('skills', 'fardigheter'), ('gear', 'agodelar'),
-                          ('utseende', 'utseende')):
+        for key, step in (('race', 'kin'), ('class', 'profession'), ('age', 'age'),
+                          ('name', 'name'), ('rolled', 'attributes'),
+                          ('skills', 'skills'), ('gear', 'gear'),
+                          ('appearance', 'appearance')):
             self._need(draft, key, step)
         if draft.get('school'):
-            self._need(draft, 'spells', 'besvarjelser')
+            self._need(draft, 'spells', 'spells')
         else:
-            self._need(draft, 'ability', 'formaga')
+            self._need(draft, 'ability', 'ability')
         if self.players.character_file.exists() and not replace:
             raise ValueError("this campaign already has a character (--replace to overwrite)")
         sheet = self.build(draft)
@@ -333,11 +345,11 @@ class CharGen:
         secondary = {}
         if school:
             attribute = self.rules['secondary_skill_attribute']
-            secondary[school] = {'fv': 2 * lookup(self.rules['base_chance'], stats[attribute]),
+            secondary[school] = {'value': 2 * lookup(self.rules['base_chance'], stats[attribute]),
                                  'attribute': attribute}
         movement = next(r['movement'] for r in self.rules['kin'] if r['name'] == draft['race'])
         features = list(self.data['kin'][draft['race']]['abilities'])
-        features += ['Magi'] + draft['spells'] if school else [draft['ability']]
+        features += [self.terms.item('magic')] + draft['spells'] if school else [draft['ability']]
 
         aliases = self.data['aliases']
         equipment, weapons, trinkets, mounts = [], [], [], []
@@ -349,7 +361,7 @@ class CharGen:
             elif known in self.data['helmets']:
                 helmet = dict(self.data['helmets'][known])
             elif known in self.data['weapons'] and len(weapons) < 3:
-                weapons.append({'namn': known, **self.data['weapons'][known]})
+                weapons.append({'name': known, **self.data['weapons'][known]})
             elif item in self.data['trinkets']:
                 trinkets.append(item)
             elif item in self.data['mounts']:
@@ -360,56 +372,57 @@ class CharGen:
         title = f"{draft['class']} – {school}" if school else draft['class']
         sheet = {
             'name': draft['name'], 'race': draft['race'], 'class': title,
-            'alder': draft['alder'], 'level': 1, 'status': 'alive', 'stats': stats,
+            'age': draft['age'], 'level': 1, 'status': 'alive', 'stats': stats,
             'skills': values, 'secondary_skills': secondary, 'conditions': [],
-            'hp': {'current': stats['FYS'], 'max': stats['FYS']},
-            'vp': {'current': stats['PSY'], 'max': stats['PSY']},
-            'dodsslag': {'lyckade': 0, 'misslyckade': 0},
-            'skadebonus': {a: lookup(self.rules['damage_bonus'], stats[a]) for a in ('STY', 'SMI')},
-            'forflyttning': movement + lookup(self.rules['movement_by_smi'], stats['SMI']),
-            'features': features, 'equipment': equipment, 'vapen': weapons,
-            'rustning': armour, 'hjalm': helmet, 'smasaker': trinkets, 'riddjur': mounts,
-            'gold': 0, 'silver': draft['gear']['silver'], 'koppar': 0,
-            'svaghet': draft.get('svaghet'), 'minnessak': draft.get('minnessak'),
-            'utseende': draft['utseende'],
-            'vila': {'snabb': False, 'kort': False},
+            'hp': {'current': stats['CON'], 'max': stats['CON']},
+            'wp': {'current': stats['WIL'], 'max': stats['WIL']},
+            'death_rolls': {'successes': 0, 'failures': 0},
+            'damage_bonus': {a: lookup(self.rules['damage_bonus'], stats[a]) for a in ('STR', 'AGL')},
+            'movement': movement + lookup(self.rules['movement_by_agl'], stats['AGL']),
+            'features': features, 'equipment': equipment, 'weapons': weapons,
+            'armor': armour, 'helmet': helmet, 'trinkets': trinkets, 'mounts': mounts,
+            'gold': 0, 'silver': draft['gear']['silver'], 'copper': 0,
+            'weakness': draft.get('weakness'), 'memento': draft.get('memento'),
+            'appearance': draft['appearance'],
+            'rest': {'round': False, 'stretch': False},
         }
-        sheet['forbattringskryss'] = mark_boxes(sheet, [])
-        sheet['barformaga'] = carry_load(sheet)['capacity']
+        sheet['improvement_marks'] = mark_boxes(sheet, [])
+        sheet['carrying_capacity'] = carry_load(
+            sheet, self.terms.item('backpack'), self.terms.item('ration'))['capacity']
         return sheet
 
 
 def main():
     json_mode = wants_json()
-    parser = argparse.ArgumentParser(description="Drakar och Demoner character creation")
+    parser = argparse.ArgumentParser(description="Dragonbane character creation")
     sub = parser.add_subparsers(dest='step', required=True)
     sub.add_parser('start').add_argument('--restart', action='store_true')
     def rollable(step):
         p = sub.add_parser(step)
-        p.add_argument('--sla', action='store_true', help='Use the random table')
+        p.add_argument('--roll', action='store_true', help='Use the random table')
         return p
 
-    for step in ('slakte', 'alder'):
+    for step in ('kin', 'age'):
         rollable(step).add_argument('choice', nargs='?')
-    p = rollable('yrke'); p.add_argument('choice', nargs='?'); p.add_argument('--skola')
-    sub.add_parser('formaga').add_argument('choice')
-    p = rollable('namn'); p.add_argument('choice', nargs='?')
-    p.add_argument('--tillnamn', help='Your own byname')
-    p.add_argument('--sla-tillnamn', action='store_true')
-    sub.add_parser('egenskaper')
-    p = sub.add_parser('byt'); p.add_argument('first'); p.add_argument('second')
-    sub.add_parser('fardigheter').add_argument('skills', nargs='+')
-    p = sub.add_parser('besvarjelser')
-    p.add_argument('--besvarjelse', action='append', default=[])
+    p = rollable('profession'); p.add_argument('choice', nargs='?'); p.add_argument('--school')
+    sub.add_parser('ability').add_argument('choice')
+    p = rollable('name'); p.add_argument('choice', nargs='?')
+    p.add_argument('--surname', help='Your own byname')
+    p.add_argument('--roll-surname', action='store_true')
+    sub.add_parser('attributes')
+    p = sub.add_parser('swap'); p.add_argument('first'); p.add_argument('second')
+    sub.add_parser('skills').add_argument('skills', nargs='+')
+    p = sub.add_parser('spells')
+    p.add_argument('--spell', action='append', default=[])
     p.add_argument('--trick', action='append', default=[])
-    p = rollable('agodelar'); p.add_argument('number', type=int, nargs='?')
-    p.add_argument('--val', action='append', default=[])
-    for step in ('svaghet', 'minnessak', 'utseende'):
+    p = rollable('gear'); p.add_argument('number', type=int, nargs='?')
+    p.add_argument('--choose', action='append', default=[])
+    for step in ('weakness', 'memento', 'appearance'):
         p = rollable(step); p.add_argument('text', nargs='?')
-        p.add_argument('--ingen', action='store_true')
-        if step == 'utseende':
-            p.add_argument('--bara-slag', action='store_true',
-                           help='Roll for a companion or SLP; nothing is saved')
+        p.add_argument('--none', action='store_true')
+        if step == 'appearance':
+            p.add_argument('--roll-only', action='store_true',
+                           help='Roll for a companion or NPC; nothing is saved')
     sub.add_parser('status')
     sub.add_parser('finish').add_argument('--replace', action='store_true')
     args = parser.parse_args(strip_json_flag(sys.argv[1:]))
@@ -418,21 +431,21 @@ def main():
         gen = CharGen()
         result = {
             'start': lambda: gen.start(args.restart),
-            'slakte': lambda: gen.kin(args.choice, args.sla),
-            'yrke': lambda: gen.profession(args.choice, args.skola, args.sla),
-            'formaga': lambda: gen.ability(args.choice),
-            'alder': lambda: gen.age(args.choice, args.sla),
-            'namn': lambda: gen.name(args.choice, args.tillnamn, args.sla,
-                                     args.sla_tillnamn),
-            'egenskaper': lambda: gen.attributes(),
-            'byt': lambda: gen.swap(args.first, args.second),
-            'fardigheter': lambda: gen.skills(args.skills),
-            'besvarjelser': lambda: gen.spells(args.besvarjelse, args.trick),
-            'agodelar': lambda: gen.gear(args.number, args.val, args.sla),
-            'svaghet': lambda: gen.detail('svaghet', args.text, args.ingen, args.sla),
-            'minnessak': lambda: gen.detail('minnessak', args.text, args.ingen, args.sla),
-            'utseende': lambda: ({'utseende': gen.roll_appearance()} if args.bara_slag else
-                                 gen.detail('utseende', args.text, args.ingen, args.sla)),
+            'kin': lambda: gen.kin(args.choice, args.roll),
+            'profession': lambda: gen.profession(args.choice, args.school, args.roll),
+            'ability': lambda: gen.ability(args.choice),
+            'age': lambda: gen.age(args.choice, args.roll),
+            'name': lambda: gen.name(args.choice, args.surname, args.roll,
+                                     args.roll_surname),
+            'attributes': lambda: gen.attributes(),
+            'swap': lambda: gen.swap(args.first, args.second),
+            'skills': lambda: gen.skills(args.skills),
+            'spells': lambda: gen.spells(args.spell, args.trick),
+            'gear': lambda: gen.gear(args.number, args.choose, args.roll),
+            'weakness': lambda: gen.detail('weakness', args.text, args.none, args.roll),
+            'memento': lambda: gen.detail('memento', args.text, args.none, args.roll),
+            'appearance': lambda: ({'appearance': gen.roll_appearance()} if args.roll_only else
+                                   gen.detail('appearance', args.text, args.none, args.roll)),
             'status': lambda: gen.draft(),
             'finish': lambda: gen.finish(args.replace),
         }[args.step]()

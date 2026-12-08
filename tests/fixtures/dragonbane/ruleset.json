@@ -1,0 +1,221 @@
+{
+  "name": "Invented test world",
+  "kit": "dragonbane",
+  "stat_schema": {
+    "attributes": [
+      "STR",
+      "CON",
+      "AGL",
+      "INT",
+      "WIL",
+      "CHA"
+    ],
+    "vitals": [
+      "hp",
+      "wp"
+    ]
+  },
+  "progression": {
+    "model": "skill-marks"
+  },
+  "resolution": {
+    "model": "d20-roll-under"
+  },
+  "push_rolls": true,
+  "skills": [
+    {
+      "name": "Critterlore",
+      "attribute": "INT"
+    },
+    {
+      "name": "Fibbing",
+      "attribute": "CHA"
+    },
+    {
+      "name": "Tinkering",
+      "attribute": "STR"
+    },
+    {
+      "name": "Scramble",
+      "attribute": "AGL"
+    },
+    {
+      "name": "Foraging",
+      "attribute": "AGL"
+    },
+    {
+      "name": "Haggling",
+      "attribute": "CHA"
+    },
+    {
+      "name": "Perching",
+      "attribute": "AGL"
+    },
+    {
+      "name": "Paddle",
+      "attribute": "AGL"
+    },
+    {
+      "name": "Tiptoe",
+      "attribute": "AGL"
+    },
+    {
+      "name": "Sidestep",
+      "attribute": "AGL"
+    },
+    {
+      "name": "Lookout",
+      "attribute": "INT"
+    },
+    {
+      "name": "Whittling",
+      "attribute": "AGL"
+    },
+    {
+      "name": "Pokery",
+      "attribute": "STR"
+    },
+    {
+      "name": "Twirling",
+      "attribute": "AGL"
+    },
+    {
+      "name": "Chopping",
+      "attribute": "STR"
+    },
+    {
+      "name": "Cranking",
+      "attribute": "AGL",
+      "ranged": true
+    },
+    {
+      "name": "Twanging",
+      "attribute": "AGL",
+      "ranged": true
+    },
+    {
+      "name": "Flinging",
+      "attribute": "AGL",
+      "ranged": true
+    }
+  ],
+  "creation": {
+    "attribute_roll": "4d6kh3",
+    "kin": [
+      {
+        "name": "Mossfolk",
+        "max_roll": 4,
+        "movement": 11
+      },
+      {
+        "name": "Reedling",
+        "max_roll": 7,
+        "movement": 7
+      },
+      {
+        "name": "Pebbler",
+        "max_roll": 9,
+        "movement": 7
+      },
+      {
+        "name": "Glimmer",
+        "max_roll": 10,
+        "movement": 11
+      },
+      {
+        "name": "Quillfolk",
+        "max_roll": 11,
+        "movement": 7
+      },
+      {
+        "name": "Burrower",
+        "max_roll": 12,
+        "movement": 13
+      }
+    ],
+    "ages": [
+      {
+        "name": "Sprout",
+        "max_roll": 3,
+        "trained": 8,
+        "modifiers": {
+          "AGL": 1,
+          "CON": 1
+        }
+      },
+      {
+        "name": "Grown",
+        "max_roll": 5,
+        "trained": 10,
+        "modifiers": {}
+      },
+      {
+        "name": "Gnarled",
+        "max_roll": 6,
+        "trained": 12,
+        "modifiers": {
+          "STR": -2,
+          "AGL": -2,
+          "CON": -2,
+          "INT": 1,
+          "WIL": 1
+        }
+      }
+    ],
+    "profession_skills_required": 6,
+    "base_chance": [
+      [
+        6,
+        2
+      ],
+      [
+        10,
+        4
+      ],
+      [
+        14,
+        5
+      ],
+      [
+        18,
+        7
+      ]
+    ],
+    "movement_by_agl": [
+      [
+        8,
+        -2
+      ],
+      [
+        13,
+        0
+      ],
+      [
+        18,
+        2
+      ]
+    ],
+    "damage_bonus": [
+      [
+        11,
+        null
+      ],
+      [
+        15,
+        "D4"
+      ],
+      [
+        18,
+        "D6"
+      ]
+    ],
+    "secondary_skill_attribute": "INT"
+  },
+  "ability_effects": [
+    {
+      "ability": "Flippers",
+      "skill": "Paddle",
+      "effect": "boon"
+    }
+  ]
+}

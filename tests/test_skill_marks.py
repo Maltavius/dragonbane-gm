@@ -16,10 +16,10 @@ def test_skill_marks_awards_nothing():
     assert (award["xp"], award["milestone"]) == (0, 0)
 
 
-def test_boxes_hold_one_bool_per_skill_and_read_the_old_list():
-    sheet = {"skills": {"Smyga": 10, "Simma": 6},
-             "secondary_skills": {"Animism": {"fv": 14}}}
-    boxes = mark_boxes(sheet, ["smyga"])
-    assert boxes == {"Smyga": True, "Simma": False, "Animism": False}
-    assert marked_skills({"forbattringskryss": boxes}) == ["Smyga"]
-    assert marked_skills({"forbattringskryss": ["Simma"]}) == ["Simma"]
+def test_boxes_hold_one_bool_per_skill_and_read_a_plain_list():
+    sheet = {"skills": {"Tiptoe": 10, "Paddle": 6},
+             "secondary_skills": {"Sparkcraft": {"value": 14}}}
+    boxes = mark_boxes(sheet, ["tiptoe"])
+    assert boxes == {"Tiptoe": True, "Paddle": False, "Sparkcraft": False}
+    assert marked_skills({"improvement_marks": boxes}) == ["Tiptoe"]
+    assert marked_skills({"improvement_marks": ["Paddle"]}) == ["Paddle"]

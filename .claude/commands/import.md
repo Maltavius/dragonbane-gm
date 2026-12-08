@@ -125,9 +125,9 @@ pay off in every scene. Do not build a full relationship map.
 **Kit — ask which rule system applies. Never assume D&D**, not even when the file
 looks like a D&D module. Offer, and wait for the answer:
 
-1. **Drakar och Demoner** — copy `world-kits/drakar-och-demoner/ruleset.json`
+1. **Dragonbane** — copy `world-kits/dragonbane/ruleset.json`
    (roll-under, `skill-marks` progression):
-   `cp world-kits/drakar-och-demoner/ruleset.json "$(bash tools/gm-campaign.sh path)/ruleset.json"`
+   `cp world-kits/dragonbane/ruleset.json "$(bash tools/gm-campaign.sh path)/ruleset.json"`
 2. **D&D 5e** — `--kit dnd5e`, progression `xp-levels` or `milestone`.
 3. **The book's own world on a generic d20 core** — `--kit custom`.
 4. **Something else** — ask for attributes, how rolls resolve and how characters improve.
@@ -170,15 +170,16 @@ Primitives: **named_track** (a Menace/Dread/Corruption meter with threshold beat
 an NPC's opening stance), **guarded_payoff** (treasure guarded/cursed — roll before
 the hand closes). They ride into every scene as YOUR WORLD'S SIGNATURE SYSTEMS.
 
-**Drakar och Demoner only** (kit `resolution: d20-roll-under`; start `ruleset.json`
-from `world-kits/drakar-och-demoner/ruleset.json`): read abilities and monsters
+**Dragonbane only** (kit `resolution: d20-roll-under`; start `ruleset.json`
+from `world-kits/dragonbane/ruleset.json`, which holds structure only — `skills`,
+`terms` and `creation` come from the user's book, see `docs/schema-reference.md`): read abilities and monsters
 straight from the rule books. No agents, no RAG. Ask the player which PDFs in
 `source-material/` are which; **on duplicate names the file listed first wins**,
-so list the Monsterboken before the rulebook and the adventure.
+so list the bestiary before the rulebook and the adventure.
 
 ```bash
-bash tools/gm-extract.sh write-abilities "<regler.pdf>" "<monsterbok.pdf>"
-bash tools/gm-extract.sh write-monsters "<monsterbok.pdf>" "<regler.pdf>" "<aventyr.pdf>"
+bash tools/gm-extract.sh write-abilities "<rules.pdf>" "<bestiary.pdf>"
+bash tools/gm-extract.sh write-monsters "<bestiary.pdf>" "<rules.pdf>" "<adventure.pdf>"
 ```
 
 Tell the player only the counts and unread page numbers the command prints. Do not

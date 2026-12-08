@@ -486,41 +486,50 @@ and survive the flat↔open round trip.
 
 ---
 
-### Roll-under sheet (Drakar och Demoner)
+### Roll-under sheet (Dragonbane)
 
-Under `d20-roll-under` the flat sheet carries these as well. Complete examples are in
-`tests/fixtures/dod/`.
+Under `d20-roll-under` the flat sheet carries these as well. Keys and attribute ids are
+English; skill, item, ability and condition names are the words of the user's own book.
+Invented examples are in `tests/fixtures/dragonbane/`.
 
 ```json
 {
-  "stats": {"STY": 16, "FYS": 16, "SMI": 10, "INT": 12, "PSY": 14, "KAR": 13},
-  "skills": {"Smyga": 5},
-  "secondary_skills": {"Elementalism": {"fv": 14, "attribute": "INT"}},
-  "conditions": ["Rädd"],
+  "stats": {"STR": 16, "CON": 16, "AGL": 10, "INT": 12, "WIL": 14, "CHA": 13},
+  "skills": {"<skill>": 5},
+  "secondary_skills": {"<school>": {"value": 14, "attribute": "INT"}},
+  "conditions": ["<condition>"],
   "hp": {"current": 16, "max": 16},
-  "vp": {"current": 14, "max": 14},
-  "dodsslag": {"lyckade": 0, "misslyckade": 0},
-  "rustning": {"namn": "Plåtrustning", "skyddsvarde": 6, "nackdel_pa": ["Smyga"]},
-  "hjalm": null,
-  "vapen": [{"namn": "Kortsvärd", "grepp": "1h", "rackvidd": "2", "skada": "T10", "brytvarde": 12, "egenskaper": ["Stickande"]}],
-  "skadebonus": {"STY": "T4", "SMI": null},
-  "forflyttning": 8,
-  "barformaga": 8,
-  "gold": 0, "silver": 10, "koppar": 0,
-  "features": ["Simfötter"],
-  "equipment": ["Fackla"],
-  "minnessak": "string",
-  "smasaker": ["Elddon"],
-  "alder": "string", "svaghet": "string", "utseende": "string",
-  "forbattringskryss": {"Smyga": true, "Simma": false},
-  "vila": {"snabb": false, "kort": false}
+  "wp": {"current": 14, "max": 14},
+  "death_rolls": {"successes": 0, "failures": 0},
+  "armor": {"name": "<armor>", "rating": 6, "bane_on": ["<skill>", "ranged_attacks"]},
+  "helmet": null,
+  "weapons": [{"name": "<weapon>", "grip": "1h", "range": "2", "damage": "D10", "durability": 12, "features": []}],
+  "damage_bonus": {"STR": "D4", "AGL": null},
+  "movement": 8,
+  "carrying_capacity": 8,
+  "gold": 0, "silver": 10, "copper": 0,
+  "features": ["<ability>"],
+  "equipment": ["<item>"],
+  "memento": "string",
+  "trinkets": ["<item>"],
+  "age": "string", "weakness": "string", "appearance": "string",
+  "improvement_marks": {"<skill>": true},
+  "rest": {"round": false, "stretch": false}
 }
 ```
 
 `validate_character`, given a roll-under kit, checks that the six `stats` and every skill
-value are integers, that each secondary skill has `fv` and `attribute`, and that worn
-`rustning` / `hjalm` have `skyddsvarde` and a `nackdel_pa` list. `race` and `class` hold
-släkte and yrke. `vila` and `barformaga` are stored but nothing computes from them.
+value are integers, that each secondary skill has `value` and `attribute`, and that worn
+`armor` / `helmet` have `rating` and a `bane_on` list. `race` and `class` hold kin and
+profession. `rest` and `carrying_capacity` are stored but nothing computes from them.
+
+## ruleset.json → terms (roll-under)
+
+The book's words for what code names in English. All parts are optional; the shape is in
+the docstring of `lib/terms.py`, and the keys of `terms.ui` are `UI` there. A condition is
+written on the sheet as its term; both the term and the id are recognised. Skill entries
+are `{name, attribute, ranged?}` with an English attribute id, and `ability_effects`
+entries are `{ability, skill, effect: "boon" | "bane"}`.
 
 ## last-roll.json
 
@@ -531,20 +540,23 @@ pushed: the check result plus `character`, `label`, `skill`, `boons`, `banes`, `
 
 ## monsters.json, abilities.json, combat_state.json (roll-under)
 
-- `monsters.json`: list of `{namn, handlingskraft, storlek, forflyttning, skydd, kp,
-  formagor, attacker: [{t6, namn, text}], sida, kalla}`. `forflyttning` is a string.
-- `abilities.json`: list of `{namn, typ: "släkte"|"hjälte", krav, vp, beskrivning, sida, kalla}`.
-  `vp` is a number, `"Varierar"`, or null.
+- `monsters.json`: list of `{name, ferocity, size, movement, armor, hp, abilities,
+  attacks: [{d6, name, text}], page, source}`. `movement` is a string.
+- `abilities.json`: list of `{name, kind: "kin"|"hero", requirement, wp, description, page,
+  source}`. `wp` is a number, a word from the book, or null.
 - `combat_state.json` under roll-under adds `turns: [{card, names}]`; a monster combatant
-  carries a copy of its entry plus `last_attack`. A `side: "pc"` combatant has no KP here.
+  carries a copy of its entry plus `last_attack`. A `side: "pc"` combatant has no HP here.
 
-The sheet may also hold `vikter: {item: weight}` for heavy items in `equipment`.
+The sheet may also hold `weights: {item: weight}` for heavy items in `equipment`.
 
-`ruleset.json` → `creation` (roll-under) holds `attribute_roll`, `kin`, `ages`,
-`profession_skills_required`, `base_chance`, `movement_by_smi`, `damage_bonus` and
-`secondary_skill_attribute`. A half-built character is kept in the campaign's
-`chargen.json`; the finished sheet also has `riddjur`, and `larare` lists skills a teacher
-has raised since experience last did.
+`ruleset.json` → `creation` (roll-under) holds `attribute_roll`, `kin` (`name`, `max_roll`,
+`movement`), `ages` (`name`, `max_roll`, `trained`, `modifiers`),
+`profession_skills_required`, `base_chance`, `movement_by_agl`, `damage_bonus` and
+`secondary_skill_attribute`. The three tables are `[upper bound, result]` rows. The repo's
+`world-kits/dragonbane/ruleset.json` holds no `creation`, skills or terms: they come from
+the user's book. A half-built character is kept in the campaign's `chargen.json`; the
+finished sheet also has `mounts`, and `taught` lists skills a teacher has raised since
+experience last did.
 
 ## Save Files (saves/*.json)
 

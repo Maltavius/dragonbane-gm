@@ -10,12 +10,15 @@ färdiga ändringar i rena commits. Pusha aldrig `dragonbane` till `fork`: histo
 - `world-kits/*/private/` (tabeller ur böckerna, git-ignorerad)
 - `world-state/`, `source-material/`, säkerhetskopior
 
-## Rensa eller skriv om först
-- `world-kits/drakar-och-demoner/ruleset.json`: färdighetslista och skapartabeller ur regelboken
-- `lib/roll_under.py`: sessionsfrågorna ordagrant ur boken
-- `tests/fixtures/dod/`: inte granskade för bokinnehåll
-- Tester som återger bokens tabeller, till exempel i `tests/test_dod_chargen.py`
-- `CLAUDE.md`: det svenska avsnittet "Spoilerfri visning"
+## Rensat i arbetsträdet (finns kvar i historiken)
+- Repots `ruleset.json` har bara strukturen, nu i `world-kits/dragonbane/`
+- Sessionsfrågorna läses ur kampanjens `terms`
+- Testdata och tester är påhittade
+- Det svenska avsnittet ligger i `CLAUDE.local.md` (git-ignorerad)
+
+## Kvar att göra
+- `lib/dragonbane_books.py`: svenska rubrikord och typsnitt (layoutprofil, steg 3)
+- `tests/test_dragonbane_stage2.py`: parsertestens påhittade text är svensk
 
 ## Kontrollera före PR
 - Sök igenom hela diffen efter bokcitat, sidhänvisningar och egennamn ur äventyret.

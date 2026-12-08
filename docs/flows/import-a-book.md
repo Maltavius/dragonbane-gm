@@ -93,7 +93,7 @@ wiki is incomplete. The new product says those names are not on stage yet.
 - Silent entity loss at a merge — see
   [wrapped vs unwrapped](../gotchas/wrapped-vs-unwrapped-merge.md) (legacy).
 
-## Drakar och Demoner reads two things up front
+## Dragonbane reads two things up front
 
 A `d20-roll-under` campaign also runs `gm-extract.sh write-abilities` and `write-monsters`
 over the rule books. This is parsing, not extraction by agents, and the monster report

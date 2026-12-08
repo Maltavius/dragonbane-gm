@@ -892,15 +892,17 @@ class SessionManager(EntityManager):
             xp_part = f" | XP: {xp_val}" if levels else ""
             lines.append(f"{name} - {lvl_part}{race} {cls} | HP: {hp_cur}/{hp_max} | AC: {ac}{xp_part} | Gold: {gold}")
             if not levels:
-                lines.append(f"Förbättringskryss: {', '.join(marked_skills(char)) or '(inga)'}")
+                words = kit.terms()
+                lines.append(f"{words.ui('marks')}: "
+                             f"{', '.join(marked_skills(char)) or '(' + words.ui('none') + ')'}")
             lines.append(f"Conditions: {cond_str}")
             if kit is not None and kit.resolution_model() == "d20-roll-under":
-                load = carry_load(char)
-                warning = (" ⚠ ÖVERBELASTAD: STY-slag för att förflytta sig"
-                           if load['overloaded'] else "")
-                lines.append(f"Packning: {load['used']}/{load['capacity']}{warning}")
-                if len(char.get('vapen') or []) > 3:
-                    lines.append("⚠ Fler än tre vapen till hands")
+                words = kit.terms()
+                load = carry_load(char, words.item('backpack'), words.item('ration'))
+                warning = f" ⚠ {words.ui('overloaded')}" if load['overloaded'] else ""
+                lines.append(f"{words.ui('load')}: {load['used']}/{load['capacity']}{warning}")
+                if len(char.get('weapons') or []) > 3:
+                    lines.append(f"⚠ {words.ui('too_many_weapons')}")
         else:
             lines.append("No character found.")
 

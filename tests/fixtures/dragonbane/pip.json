@@ -1,0 +1,73 @@
+{
+  "name": "Pip Larkspur",
+  "race": "Mossfolk",
+  "class": "Tester",
+  "age": "Grown",
+  "level": 1,
+  "status": "alive",
+  "stats": {
+    "STR": 13,
+    "CON": 15,
+    "AGL": 17,
+    "INT": 13,
+    "WIL": 10,
+    "CHA": 9
+  },
+  "skills": {
+    "Critterlore": 5,
+    "Fibbing": 5,
+    "Tinkering": 5,
+    "Scramble": 5,
+    "Foraging": 5,
+    "Haggling": 5,
+    "Perching": 5,
+    "Paddle": 5,
+    "Tiptoe": 5,
+    "Sidestep": 5,
+    "Lookout": 5,
+    "Whittling": 14,
+    "Pokery": 5,
+    "Twirling": 5,
+    "Chopping": 5,
+    "Cranking": 5,
+    "Twanging": 14,
+    "Flinging": 5
+  },
+  "secondary_skills": {},
+  "conditions": [],
+  "death_rolls": {
+    "successes": 0,
+    "failures": 0
+  },
+  "damage_bonus": {
+    "STR": null,
+    "AGL": null
+  },
+  "movement": 10,
+  "carrying_capacity": 7,
+  "features": [],
+  "equipment": [],
+  "weapons": [],
+  "armor": null,
+  "helmet": null,
+  "trinkets": [],
+  "gold": 0,
+  "silver": 5,
+  "copper": 0,
+  "weakness": "Hums",
+  "memento": "A button",
+  "appearance": "Tall",
+  "improvement_marks": [],
+  "rest": {
+    "round": false,
+    "stretch": false
+  },
+  "hp": {
+    "current": 15,
+    "max": 15
+  },
+  "wp": {
+    "current": 10,
+    "max": 10
+  }
+}

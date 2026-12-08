@@ -9,12 +9,12 @@
 #   gm-combat.sh header        # render the combat header
 #   gm-combat.sh end           # clear state (award XP/loot via gm-player afterwards)
 #
-# A d20-roll-under campaign (Drakar och Demoner) uses cards and monster tables:
+# A d20-roll-under campaign (Dragonbane) uses cards and monster tables:
 #   gm-combat.sh add-pc
-#   gm-combat.sh add-enemy "Svartalf" 12 [--group svartalfer] [--ally]
-#   gm-combat.sh add-monster Grip [--label "Gamla gripen"] [--handlingskraft N] [--kp N]
+#   gm-combat.sh add-enemy "Bandit" 12 [--group bandits] [--ally]
+#   gm-combat.sh add-monster <name> [--label "..."] [--ferocity N] [--hp N]
 #   gm-combat.sh initiative [--card "Name=1"]    # cards 1-10, redrawn each round
-#   gm-combat.sh attack Grip [--attack 3]        # monster attack, hits automatically
+#   gm-combat.sh attack <name> [--attack 3]        # monster attack, hits automatically
 #   gm-combat.sh hp | condition | next-turn | header | end
 #
 # Add --json to any command for a structured envelope.

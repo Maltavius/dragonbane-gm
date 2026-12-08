@@ -64,14 +64,14 @@ Author the vital; do not rely on the default. `race`/`class` are required only f
 Declared kit vitals supplied at creation are carried onto the sheet. See
 [the schema reference](../schema-reference.md) for where the declaration lives.
 
-Under `d20-roll-under` (Drakar och Demoner) `save_character.py` keeps **every** authored
+Under `d20-roll-under` (Dragonbane) `save_character.py` keeps **every** authored
 field, because that sheet has many the fixed list above would drop. The dice read and write
 this sheet; see [game core and World Kit](game-core-and-world-kit.md) and
 [the schema reference](../schema-reference.md). Pushing a roll adds its condition through
 `modify_condition`, the same path as `gm-condition.sh`. Under the same model `modify_hp`
-counts damage at 0 KP as a failed death roll and clears the count on healing above 0.
+counts damage at 0 HP as a failed death roll and clears the count on healing above 0.
 
-A new roll-under character is built by `gm-chargen.sh` (`lib/dod_chargen.py`), not by
+A new roll-under character is built by `gm-chargen.sh` (`lib/dragonbane_chargen.py`), not by
 `save_character.py`; it writes `character.json` and sets `current_character`.
 
 ## One validator: `schemas.validate_character`

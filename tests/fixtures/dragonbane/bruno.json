@@ -1,0 +1,83 @@
+{
+  "name": "Bruno Bulk",
+  "race": "Mossfolk",
+  "class": "Tester",
+  "age": "Grown",
+  "level": 1,
+  "status": "alive",
+  "stats": {
+    "STR": 16,
+    "CON": 16,
+    "AGL": 10,
+    "INT": 12,
+    "WIL": 14,
+    "CHA": 13
+  },
+  "skills": {
+    "Critterlore": 5,
+    "Fibbing": 5,
+    "Tinkering": 5,
+    "Scramble": 5,
+    "Foraging": 5,
+    "Haggling": 5,
+    "Perching": 5,
+    "Paddle": 5,
+    "Tiptoe": 5,
+    "Sidestep": 5,
+    "Lookout": 5,
+    "Whittling": 5,
+    "Pokery": 14,
+    "Twirling": 5,
+    "Chopping": 5,
+    "Cranking": 5,
+    "Twanging": 5,
+    "Flinging": 5
+  },
+  "secondary_skills": {},
+  "conditions": [],
+  "death_rolls": {
+    "successes": 0,
+    "failures": 0
+  },
+  "damage_bonus": {
+    "STR": null,
+    "AGL": null
+  },
+  "movement": 10,
+  "carrying_capacity": 8,
+  "features": [
+    "Flippers"
+  ],
+  "equipment": [],
+  "weapons": [],
+  "armor": {
+    "name": "Barrel",
+    "rating": 6,
+    "bane_on": [
+      "Tiptoe",
+      "Sidestep",
+      "Scramble"
+    ]
+  },
+  "helmet": null,
+  "trinkets": [],
+  "gold": 0,
+  "silver": 5,
+  "copper": 0,
+  "weakness": "Hums",
+  "memento": "A button",
+  "appearance": "Tall",
+  "improvement_marks": [],
+  "rest": {
+    "round": false,
+    "stretch": false
+  },
+  "hp": {
+    "current": 16,
+    "max": 16
+  },
+  "wp": {
+    "current": 14,
+    "max": 14
+  }
+}

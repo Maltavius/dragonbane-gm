@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
 """
-Roll-under checks and pushing for the active campaign (Drakar och Demoner).
+Roll-under checks and pushing for the active campaign (Dragonbane).
 
 game_core does the rules; this module supplies what they need from disk: the
 PC's skill values, conditions, armour and abilities, the push_rolls flag, and the
 last PC roll (last-roll.json), so a push is judged against what was actually
 rolled. A value that is not on the sheet is an error, never a guess. It also
-records death rolls and improvement marks on the sheet.
+records death rolls and improvement marks on the sheet. Keys and ids are English;
+the book's own words come from the campaign's `terms` (terms.py).
 """
 
 import argparse
@@ -23,19 +24,10 @@ from dice import DiceRoller
 from game_core import (ROLL_UNDER_CONDITIONS, ROLL_UNDER_MODEL, condition_for,
                        contest_winner, mark_boxes, marked_skills, push_check)
 from player_manager import PlayerManager
+from terms import ATTRIBUTE_IDS, COIN_IDS, Terms
 
 LAST_ROLL = "last-roll.json"
 MAX_SKILL = 18
-COINS = {'gm': 'gold', 'sm': 'silver', 'km': 'koppar'}
-ATTRIBUTES = tuple(ROLL_UNDER_CONDITIONS.values())
-# Rulebook p. 29, asked when the session ends; each justified yes is one mark.
-SESSION_QUESTIONS = (
-    "Var du med på spelmötet?",
-    "Utforskade du en ny plats?",
-    "Besegrade du en eller flera farliga fiender?",
-    "Övervann du ett hinder utan att ta till våld?",
-    "Gav du efter för din svaghet? (frivillig regel)",
-)
 
 
 class RollUnder:
@@ -47,6 +39,7 @@ class RollUnder:
         self.kit = self.players.world_kit()
         if self.kit.resolution_model() != ROLL_UNDER_MODEL:
             raise ValueError(f"this campaign does not use {ROLL_UNDER_MODEL}")
+        self.terms = self.kit.terms()
 
     def player_rolls(self) -> bool:
         """The campaign's `gm-session.sh dice on` preference."""
@@ -70,22 +63,22 @@ class RollUnder:
             raise ValueError("no player character in this campaign")
         return char
 
-    def check(self, skill: str = None, attribute: str = None, fv: int = None,
+    def check(self, skill: str = None, attribute: str = None, value: int = None,
               boons: Sequence[str] = (), banes: Sequence[str] = (), npc: bool = False,
               no_push: bool = False, ranged: bool = False,
               faces: Sequence[int] = None, preview: bool = False) -> Dict[str, Any]:
         """Roll a skill check (`skill`) or attribute check (`attribute`).
 
-        For the PC the value comes from the sheet; `fv` overrides it. `boons` and
+        For the PC the value comes from the sheet; `value` overrides it. `boons` and
         `banes` are reasons, one die each; the sheet adds its own. `ranged` marks
         a ranged attack with a skill that is not ranged by itself (a thrown knife).
-        NPC rolls need `fv`, ignore the PC's sheet and are not recorded, so they
+        NPC rolls need `value`, ignore the PC's sheet and are not recorded, so they
         can never be pushed.
         """
         char = None if npc else self._pc()
         if preview:
-            return _preview(self._roll(char, skill, attribute, fv, boons, banes, ranged, [1]))
-        result = self._roll(char, skill, attribute, fv, boons, banes, ranged, faces)
+            return _preview(self._roll(char, skill, attribute, value, boons, banes, ranged, [1]))
+        result = self._roll(char, skill, attribute, value, boons, banes, ranged, faces)
         if char:
             result.update(pushable=not (no_push or self.member), pushed=False)
             self._mark_improvement(result)
@@ -93,8 +86,8 @@ class RollUnder:
                 self._record(result)
         return result
 
-    def opposed(self, opponent_fv: int, skill: str = None, attribute: str = None,
-                fv: int = None, boons: Sequence[str] = (), banes: Sequence[str] = (),
+    def opposed(self, opponent_value: int, skill: str = None, attribute: str = None,
+                value: int = None, boons: Sequence[str] = (), banes: Sequence[str] = (),
                 opponent_boons: Sequence[str] = (), opponent_banes: Sequence[str] = (),
                 defending: bool = False, open_contest: bool = False,
                 ranged: bool = False, faces: Sequence[int] = None,
@@ -108,11 +101,11 @@ class RollUnder:
         if defending and open_contest:
             raise ValueError("an open contest has no defender")
         if preview:
-            return _preview(self._roll(self._pc(), skill, attribute, fv, boons, banes,
+            return _preview(self._roll(self._pc(), skill, attribute, value, boons, banes,
                                        ranged, [1]))
-        result = self._roll(self._pc(), skill, attribute, fv, boons, banes, ranged, faces)
+        result = self._roll(self._pc(), skill, attribute, value, boons, banes, ranged, faces)
         opponent = self.kit.resolve(
-            opponent_fv, advantage=_advantage(opponent_boons, opponent_banes))
+            opponent_value, advantage=_advantage(opponent_boons, opponent_banes))
         opponent.update(boons=list(opponent_boons), banes=list(opponent_banes))
         result.update(opponent=opponent, defending=defending,
                       open_contest=open_contest, pushed=False)
@@ -138,8 +131,14 @@ class RollUnder:
             raise ValueError(f"no roll by {pc_name} to push")
 
         # A preview runs every refusal, so nobody rolls for a push that is denied.
-        result = push_check(previous, condition, char.get('conditions'),
+        chosen = self.terms.condition_id(condition)
+        if chosen is None:
+            raise ValueError(f"unknown condition '{condition}' - choose one of: "
+                             f"{', '.join(self.terms.condition_names())}")
+        result = push_check(previous, chosen, self.terms.condition_ids(char.get('conditions')),
                             [1] if preview else faces)
+        if not preview:
+            result['condition'] = self.terms.condition(result['condition'])
         if preview:
             result.update(label=previous.get('label'), boons=previous.get('boons'),
                           banes=previous.get('banes'))
@@ -161,25 +160,25 @@ class RollUnder:
 
     def death_roll(self, faces: Sequence[int] = None,
                    preview: bool = False) -> Dict[str, Any]:
-        """One death roll (FYS) for a PC or companion at 0 KP, counted on the sheet.
+        """One death roll (CON) for a PC or companion at 0 HP, counted on the sheet.
 
         A dragon counts as two successes, a demon as two failures. Three successes
-        restore T6 KP and clear the count. Three failures are reported as `dead`:
+        restore D6 HP and clear the count. Three failures are reported as `dead`:
         a companion is then marked dead and leaves the party, while the PC's death
         is the Death Protocol's job to persist.
         """
         char = self._pc()
         if char.get('status') == 'dead' or (char.get('hp') or {}).get('current') != 0:
-            raise ValueError("death rolls are only for a living character at 0 KP")
-        tally = char.get('dodsslag') or {}
-        successes = tally.get('lyckade', 0)
-        failures = tally.get('misslyckade', 0)
+            raise ValueError("death rolls are only for a living character at 0 HP")
+        tally = char.get('death_rolls') or {}
+        successes = tally.get('successes', 0)
+        failures = tally.get('failures', 0)
         if failures >= 3:
             raise ValueError("three death rolls have already failed")
 
         if preview:
-            return _preview(self._roll(char, None, 'FYS', None, (), (), False, [1]))
-        result = self._roll(char, None, 'FYS', None, (), (), False, faces)
+            return _preview(self._roll(char, None, 'CON', None, (), (), False, [1]))
+        result = self._roll(char, None, 'CON', None, (), (), False, faces)
         step = 2 if result['critical'] else 1
         if result['success']:
             successes += step
@@ -187,13 +186,13 @@ class RollUnder:
             failures += step
         result.update(pushable=False, pushed=False, death_roll=True,
                       dead=failures >= 3, recovered=0)
-        result['tally'] = {'lyckade': min(successes, 3), 'misslyckade': min(failures, 3)}
+        result['tally'] = {'successes': min(successes, 3), 'failures': min(failures, 3)}
 
         survived = successes >= 3
         if survived:
             result['recovered'] = DiceRoller().roll('1d6')['total']
         self._update_sheet(
-            dodsslag={'lyckade': 0, 'misslyckade': 0} if survived else result['tally'])
+            death_rolls={'successes': 0, 'failures': 0} if survived else result['tally'])
         if self.member:
             if survived:
                 hp = char['hp']
@@ -205,36 +204,39 @@ class RollUnder:
             with contextlib.redirect_stdout(io.StringIO()):
                 healed = self.players.modify_hp(char.get('name'), result['recovered'])
             if not healed.get('success'):
-                raise ValueError("could not restore KP")
+                raise ValueError("could not restore HP")
         self._record(result)
         return result
 
     # --- the sheet between rolls ---
     def coin(self, kind: str, amount: int) -> Dict[str, Any]:
         """Add or spend gold, silver or copper. No exchange between them."""
-        key = COINS[kind]
+        key = self.terms.coin_id(kind)
+        if key is None:
+            names = ', '.join(self.terms.coin(i) for i in COIN_IDS)
+            raise ValueError(f"unknown coin '{kind}' - choose one of: {names}")
         total = (self._pc().get(key) or 0) + amount
         if total < 0:
             raise ValueError(f"not enough {kind}: only {total - amount}")
         self._update_sheet(**{key: total})
-        return {'character': self._pc().get('name'), 'mynt': kind, 'nu': total}
+        return {'character': self._pc().get('name'), 'coin': self.terms.coin(key), 'now': total}
 
     def willpower(self, amount: int) -> Dict[str, Any]:
-        """Spend (negative) or restore VP, within 0 and the maximum."""
+        """Spend (negative) or restore WP, within 0 and the maximum."""
         char = self._pc()
-        vp = char.get('vp') or {}
-        if 'current' not in vp or 'max' not in vp:
-            raise ValueError("the sheet has no VP")
-        if vp['current'] + amount < 0:
-            raise ValueError(f"not enough VP: only {vp['current']}")
-        current = min(vp['max'], vp['current'] + amount)
-        self._update_sheet(vp={**vp, 'current': current})
-        return {'character': char.get('name'), 'vp': current, 'max': vp['max']}
+        wp = char.get('wp') or {}
+        if 'current' not in wp or 'max' not in wp:
+            raise ValueError("the sheet has no WP")
+        if wp['current'] + amount < 0:
+            raise ValueError(f"not enough WP: only {wp['current']}")
+        current = min(wp['max'], wp['current'] + amount)
+        self._update_sheet(wp={**wp, 'current': current})
+        return {'character': char.get('name'), 'wp': current, 'max': wp['max']}
 
     def memento(self, text: str = None) -> Dict[str, Any]:
         """Set the memento, or remove it (no text)."""
-        self._update_sheet(minnessak=text)
-        return {'character': self._pc().get('name'), 'minnessak': text}
+        self._update_sheet(memento=text)
+        return {'character': self._pc().get('name'), 'memento': text}
 
     def dead(self) -> Dict[str, Any]:
         """A companion dies and leaves the party. The sheet is kept."""
@@ -247,12 +249,12 @@ class RollUnder:
             raise ValueError("could not save the character sheet")
         return {'character': name, 'status': 'dead'}
 
-    def hidden(self, fv: int, advantage: int = 0) -> str:
+    def hidden(self, value: int, advantage: int = 0) -> str:
         """A secret roll for an NPC, trap or intention. The die is not shown: the
         code is a random digit and A dragon, B success, C failure, D demon."""
-        boons = ['skäl'] * max(advantage, 0)
-        banes = ['skäl'] * max(-advantage, 0)
-        result = self.kit.resolve(fv, advantage=_advantage(boons, banes))
+        boons = ['reason'] * max(advantage, 0)
+        banes = ['reason'] * max(-advantage, 0)
+        result = self.kit.resolve(value, advantage=_advantage(boons, banes))
         letter = {'hit': 'A', 'miss': 'D'}.get(result['critical']) or (
             'B' if result['success'] else 'C')
         return f"{DiceRoller().roll('1d10')['total'] - 1}{letter}"
@@ -265,8 +267,8 @@ class RollUnder:
         marks = marked_skills(char)
         if name.casefold() in [m.casefold() for m in marks]:
             raise ValueError(f"{name} already has a mark")
-        self._update_sheet(forbattringskryss=mark_boxes(char, marks + [name]))
-        return {'forbattringskryss': marks + [name]}
+        self._update_sheet(improvement_marks=mark_boxes(char, marks + [name]))
+        return {'improvement_marks': marks + [name]}
 
     def session_end(self) -> Dict[str, Any]:
         """What the end-of-session questions need: the questions, the marks so
@@ -275,10 +277,10 @@ class RollUnder:
         marks = marked_skills(char)
         taken = {m.casefold() for m in marks}
         values = dict(char.get('skills') or {})
-        values.update({n: e.get('fv') for n, e in (char.get('secondary_skills') or {}).items()})
-        return {'character': char.get('name'), 'fragor': list(SESSION_QUESTIONS),
-                'svaghet': char.get('svaghet'), 'markerade': marks,
-                'valbara': {n: v for n, v in values.items() if n.casefold() not in taken}}
+        values.update({n: e.get('value') for n, e in (char.get('secondary_skills') or {}).items()})
+        return {'character': char.get('name'), 'questions': self.terms.session_questions(),
+                'weakness': char.get('weakness'), 'marked': marks,
+                'available': {n: v for n, v in values.items() if n.casefold() not in taken}}
 
     def improve(self, reported: Dict[str, int] = None) -> Dict[str, Any]:
         """End of session: a T20 per mark, higher than the value raises it one step
@@ -294,33 +296,33 @@ class RollUnder:
                    for skill in marks]
         raised = {r['skill'].casefold() for r in results if r['raised']}
         # Experience has raised these, so a teacher may help with them again.
-        taught = [t for t in char.get('larare') or [] if t.casefold() not in raised]
+        taught = [t for t in char.get('taught') or [] if t.casefold() not in raised]
         self._update_sheet(skills=char.get('skills') or {},
                            secondary_skills=char.get('secondary_skills') or {},
-                           forbattringskryss=mark_boxes(char, []), larare=taught)
-        return {'forbattring': results}
+                           improvement_marks=mark_boxes(char, []), taught=taught)
+        return {'improvements': results}
 
-    def teacher(self, skill: str, teacher_fv: int) -> Dict[str, Any]:
+    def teacher(self, skill: str, teacher_value: int) -> Dict[str, Any]:
         """A shift of training: one immediate improvement roll. The teacher needs
-        FV 15+ and more than the pupil. After a raise, experience must raise the
+        a value of 15+ and more than the pupil. After a raise, experience must raise the
         skill before a teacher can again."""
         char = self._pc()
         name, entry, key = _skill_entry(char, skill)
-        if teacher_fv < 15 or teacher_fv <= entry[key]:
-            raise ValueError("a teacher needs FV 15 or more, and more than the pupil")
-        taught = char.get('larare') or []
+        if teacher_value < 15 or teacher_value <= entry[key]:
+            raise ValueError("a teacher needs a value of 15 or more, and more than the pupil")
+        taught = char.get('taught') or []
         if name.casefold() in [t.casefold() for t in taught]:
             raise ValueError(f"{name} must be raised by experience before a teacher helps again")
         result = self._improvement_roll(char, name)
         self._update_sheet(skills=char.get('skills') or {},
                            secondary_skills=char.get('secondary_skills') or {},
-                           larare=taught + [name] if result['raised'] else taught)
-        return {'forbattring': [result]}
+                           taught=taught + [name] if result['raised'] else taught)
+        return {'improvements': [result]}
 
     def weakness(self, text: str = None) -> Dict[str, Any]:
         """Set the weakness, or strike it (no text) once it is overcome."""
-        self._update_sheet(svaghet=text)
-        return {'svaghet': text}
+        self._update_sheet(weakness=text)
+        return {'weakness': text}
 
     def _improvement_roll(self, char: Dict[str, Any], skill: str,
                           reported: int = None) -> Dict[str, Any]:
@@ -331,8 +333,8 @@ class RollUnder:
         raised = die > before and before < MAX_SKILL
         if raised:
             entry[key] = before + 1
-        return {'skill': name, 'die': die, 'fran': before, 'till': entry[key],
-                'raised': raised, 'hjalteformaga': raised and entry[key] == MAX_SKILL}
+        return {'skill': name, 'die': die, 'from': before, 'to': entry[key],
+                'raised': raised, 'heroic_ability': raised and entry[key] == MAX_SKILL}
 
     def _update_sheet(self, **fields) -> None:
         if self.member:
@@ -355,50 +357,51 @@ class RollUnder:
         marks = marked_skills(char)
         if skill.casefold() not in [m.casefold() for m in marks]:
             name = _skill_entry(char, skill)[0]
-            self._update_sheet(forbattringskryss=mark_boxes(char, marks + [name]))
+            self._update_sheet(improvement_marks=mark_boxes(char, marks + [name]))
             result['improvement_mark'] = skill
 
     def _roll(self, char: Optional[Dict[str, Any]], skill: Optional[str],
-              attribute: Optional[str], fv: Optional[int], boons: Sequence[str],
+              attribute: Optional[str], value: Optional[int], boons: Sequence[str],
               banes: Sequence[str], ranged: bool,
               faces: Sequence[int] = None) -> Dict[str, Any]:
         """One side's roll. `char` is the PC sheet, or None for an NPC."""
         if bool(skill) == bool(attribute):
             raise ValueError("name either a skill or an attribute")
         if attribute:
-            attribute = label = attribute.upper()
-            if attribute not in ATTRIBUTES:
-                raise ValueError(f"unknown attribute '{attribute}' - choose one of: "
-                                 f"{', '.join(ATTRIBUTES)}")
+            found = self.terms.attribute_id(attribute)
+            if found is None:
+                names = ', '.join(self.terms.attribute(i) for i in ATTRIBUTE_IDS)
+                raise ValueError(f"unknown attribute '{attribute}' - choose one of: {names}")
+            attribute, label = found, self.terms.attribute(found)
         else:
             label = skill
         boons, banes = list(boons), list(banes)
         # The condition's bane is added by the core, so it is not passed along.
         advantage = _advantage(boons, banes)
         if char is None:
-            if fv is None:
-                raise ValueError("an NPC or monster roll needs --fv")
+            if value is None:
+                raise ValueError("an NPC or monster roll needs --value")
         else:
             if skill:
                 attribute, section = self._skill_source(char, skill)
-            if fv is None:
+            if value is None:
                 if not skill:
-                    fv = _sheet_value(char, 'stats', label)
+                    value = _sheet_value(char, 'stats', attribute)
                 elif section == 'secondary_skills':
                     entry = _lookup(char['secondary_skills'], skill)
-                    fv = _sheet_value({**char, 'one': {skill: entry.get('fv')}}, 'one', skill)
+                    value = _sheet_value({**char, 'one': {skill: entry.get('value')}}, 'one', skill)
                 else:
-                    fv = _sheet_value(char, 'skills', skill)
+                    value = _sheet_value(char, 'skills', skill)
             extra_boons, extra_banes = self._sheet_modifiers(char, skill, ranged)
             advantage += _advantage(extra_boons, extra_banes)
             boons += extra_boons
             banes += extra_banes
-        conditions = char.get('conditions') if char else None
-        result = self.kit.resolve(fv, advantage=advantage, attribute=attribute,
+        conditions = self.terms.condition_ids(char.get('conditions')) if char else None
+        result = self.kit.resolve(value, advantage=advantage, attribute=attribute,
                                   conditions=conditions, faces=faces)
         held = condition_for(attribute, conditions)
         result.update(label=label, skill=skill, boons=boons,
-                      banes=([held] if held else []) + banes)
+                      banes=([self.terms.condition(held)] if held else []) + banes)
         if char:
             result['character'] = char.get('name')
         return result
@@ -412,8 +415,8 @@ class RollUnder:
             entry = _lookup(char.get('secondary_skills') or {}, skill)
             if isinstance(entry, dict):
                 attribute, section = entry.get('attribute'), 'secondary_skills'
-        attribute = (attribute or '').upper()
-        if attribute not in ATTRIBUTES:
+        attribute = self.terms.attribute_id(attribute)
+        if attribute is None:
             raise ValueError(f"neither ruleset.json nor the sheet says which attribute "
                              f"the skill '{skill}' is based on")
         return attribute, section
@@ -427,15 +430,16 @@ class RollUnder:
             return boons, banes
         wanted = skill.casefold()
         ranged = ranged or self.kit.is_ranged_skill(skill)
-        for key, word in (('rustning', 'Rustning'), ('hjalm', 'Hjälm')):
+        for key in ('armor', 'helmet'):
             worn = char.get(key) or {}
-            listed = [str(x).casefold() for x in worn.get('nackdel_pa') or []]
-            if wanted in listed or (ranged and 'avståndsattacker' in listed):
-                banes.append(f"{word} ({worn.get('namn') or 'utan namn'})")
+            listed = [str(x).casefold() for x in worn.get('bane_on') or []]
+            if wanted in listed or (ranged and 'ranged_attacks' in listed):
+                banes.append(f"{self.terms.ui(key)} "
+                             f"({worn.get('name') or self.terms.ui('unnamed')})")
         abilities = [str(a).casefold() for a in char.get('features') or []]
         for effect in self.kit.ability_effects():
             if effect['skill'].casefold() == wanted and effect['ability'].casefold() in abilities:
-                (boons if effect['effect'] == 'fördel' else banes).append(effect['ability'])
+                (boons if effect['effect'] == 'boon' else banes).append(effect['ability'])
         return boons, banes
 
     @staticmethod
@@ -455,39 +459,39 @@ class RollUnder:
             raise ValueError(f"could not save {LAST_ROLL}")
 
 
-WORDS = {'drake': 1, 'drakslag': 1, 'demon': 20, 'demonslag': 20}
-
-
-def parse_die(text: str) -> int:
-    """A d20 result as the player says it: 1-20, 'drakslag' or 'demonslag'."""
+def parse_die(text: str, terms: Terms = None) -> int:
+    """A d20 result as the player says it: 1-20, or the word for a dragon or demon."""
+    terms = terms or Terms()
+    words = {'dragon': 1, 'demon': 20, terms.dice('dragon').casefold(): 1,
+             terms.dice('demon').casefold(): 20}
     word = text.strip().casefold()
-    if word in WORDS:
-        return WORDS[word]
+    if word in words:
+        return words[word]
     if word.isdigit() and 1 <= int(word) <= 20:
         return int(word)
-    raise ValueError(f"'{text}' is not a d20 result (1-20, drakslag or demonslag)")
+    raise ValueError(f"'{text}' is not a d20 result (1-20, {terms.dice('dragon')} "
+                     f"or {terms.dice('demon')})")
 
 
 def _preview(result: Dict[str, Any]) -> Dict[str, Any]:
     """What the player must roll, without any outcome."""
     net = result['advantage']
-    return {'preview': True, 'label': result['label'], 'fv': result['modifier'],
+    return {'preview': True, 'label': result['label'], 'value': result['modifier'],
             'boons': result.get('boons') or [], 'banes': result.get('banes') or [],
             'advantage': net, 'dice': abs(net) + 1}
 
 
-def describe_preview(preview: Dict[str, Any]) -> str:
-    lines = [f"🎲 Slå själv: {preview['label']} · FV {preview['fv']} (lika med eller under)"]
-    for word, key in (('Fördel', 'boons'), ('Nackdel', 'banes')):
+def describe_preview(preview: Dict[str, Any], terms: Terms) -> str:
+    lines = ["🎲 " + terms.ui('roll_yourself', label=preview['label'], value=preview['value'])]
+    for word, key in (('boon', 'boons'), ('bane', 'banes')):
         if preview[key]:
-            lines.append(f"   {word}: {'; '.join(preview[key])}")
+            lines.append(f"   {terms.ui(word)}: {'; '.join(preview[key])}")
     net, dice = preview['advantage'], preview['dice']
     if net:
-        lines.append(f"   → FÖRDEL: slå {dice}T20, den LÄGSTA gäller" if net > 0
-                     else f"   → NACKDEL: slå {dice}T20, den HÖGSTA gäller")
+        lines.append("   → " + terms.ui('preview_boon' if net > 0 else 'preview_bane', dice=dice))
     else:
-        lines.append("   → Varken fördel eller nackdel: slå 1T20")
-    lines.append("   Svara med resultatet: ett tal, 'drakslag' (1) eller 'demonslag' (20).")
+        lines.append("   → " + terms.ui('preview_plain'))
+    lines.append("   " + terms.ui('preview_reply'))
     return "\n".join(lines)
 
 
@@ -517,92 +521,96 @@ def _skill_entry(char: Dict[str, Any], skill: str):
         if name.casefold() == wanted and type(value) is int:
             return name, char['skills'], name
     for name, value in (char.get('secondary_skills') or {}).items():
-        if name.casefold() == wanted and type(value.get('fv')) is int:
-            return name, value, 'fv'
+        if name.casefold() == wanted and type(value.get('value')) is int:
+            return name, value, 'value'
     raise ValueError(f"'{skill}' has no value on {char.get('name')}'s sheet")
 
 
-def describe_advancement(result: Dict[str, Any]) -> str:
-    if 'svaghet' in result:
-        return f"Svaghet: {result['svaghet'] or 'struken'}"
-    if 'forbattringskryss' in result:
-        return f"Förbättringskryss: {', '.join(result['forbattringskryss'])}"
+def describe_advancement(result: Dict[str, Any], terms: Terms = None) -> str:
+    terms = terms or Terms()
+    if 'weakness' in result:
+        return f"{terms.ui('weakness')}: {result['weakness'] or terms.ui('struck')}"
+    if 'improvement_marks' in result:
+        return f"{terms.ui('marks')}: {', '.join(result['improvement_marks'])}"
     lines = []
-    for r in result['forbattring']:
-        outcome = f"▲ {r['fran']} → {r['till']}" if r['raised'] else f"oförändrad {r['fran']}"
-        lines.append(f"🎲 {r['skill']}: T20 {r['die']} mot FV {r['fran']} - {outcome}")
-        if r['hjalteformaga']:
-            lines.append(f"★ {r['skill']} är 18: välj en hjälteförmåga")
+    for r in result['improvements']:
+        outcome = (f"▲ {r['from']} → {r['to']}" if r['raised']
+                   else f"{terms.ui('unchanged')} {r['from']}")
+        lines.append("🎲 " + terms.ui('improvement', skill=r['skill'], die=r['die'],
+                                      value=r['from'], outcome=outcome))
+        if r['heroic_ability']:
+            lines.append("★ " + terms.ui('heroic', skill=r['skill']))
     return "\n".join(lines)
 
 
-def _outcome(result: Dict[str, Any]) -> str:
-    word = ("DRAKSLAG" if result['critical'] == 'hit' else
-            "DEMONSLAG" if result['critical'] == 'miss' else
-            "LYCKAT" if result['success'] else "MISSLYCKAT")
-    return f"{'✓' if result['success'] else '✗'} {word}"
+def _outcome(result: Dict[str, Any], terms: Terms) -> str:
+    word = ('dragon' if result['critical'] == 'hit' else
+            'demon' if result['critical'] == 'miss' else
+            'success' if result['success'] else 'failure')
+    return f"{'✓' if result['success'] else '✗'} {terms.ui(word)}"
 
 
-def _block(title: str, result: Dict[str, Any]) -> List[str]:
+def _block(title: str, result: Dict[str, Any], terms: Terms) -> List[str]:
     """Value, every boon and bane with its reason, the dice, and the outcome."""
-    lines = [f"🎲 {title} · FV {result['modifier']}"]
-    for word, key in (('Fördel', 'boons'), ('Nackdel', 'banes')):
+    lines = [f"🎲 {title} · {terms.ui('value')} {result['modifier']}"]
+    for word, key in (('boon', 'boons'), ('bane', 'banes')):
         if result.get(key):
-            lines.append(f"   {word}: {'; '.join(result[key])}")
+            lines.append(f"   {terms.ui(word)}: {'; '.join(result[key])}")
     net = result['advantage']
-    summary = (f"Netto {abs(net)} {'fördel' if net > 0 else 'nackdel'}" if net else
-               "Netto: tar ut varandra" if result.get('boons') else "")
-    dice = (f"T20: {result['rolls']} → {result['die']}" if len(result['rolls']) > 1
-            else f"T20: {result['die']}")
+    summary = (terms.ui('net_boon' if net > 0 else 'net_bane', n=abs(net)) if net else
+               terms.ui('net_even') if result.get('boons') else "")
+    d20 = f"{terms.dice('letter')}20"
+    dice = (f"{d20}: {result['rolls']} → {result['die']}" if len(result['rolls']) > 1
+            else f"{d20}: {result['die']}")
     lines.append("   " + " · ".join(x for x in (summary, dice) if x))
-    lines.append(f"   {_outcome(result)}")
+    lines.append(f"   {_outcome(result, terms)}")
     return lines
 
 
-def describe(result: Dict[str, Any]) -> str:
+def describe(result: Dict[str, Any], terms: Terms = None) -> str:
+    terms = terms or Terms()
     if result.get('preview'):
-        return describe_preview(result)
+        return describe_preview(result, terms)
     label = result['label']
-    title = label if label == result['attribute'] or not result['attribute'] \
-        else f"{label} ({result['attribute']})"
+    shown = terms.attribute(result['attribute']) if result['attribute'] else None
+    title = label if label == shown or not shown else f"{label} ({shown})"
     if result.get('death_roll'):
-        title = f"Dödsslag ({label})"
-    lines = _block(title, result)
+        title = f"{terms.ui('death_roll')} ({label})"
+    lines = _block(title, result, terms)
     if 'opponent' in result:
-        lines += _block("Motståndare", result['opponent'])
-        lines.append({'pc': "⚔ rollpersonen vinner", 'opponent': "⚔ motståndaren vinner",
-                      'tie': "⚔ oavgjort, slå om"}[result['winner']])
+        lines += _block(terms.ui('opponent'), result['opponent'], terms)
+        lines.append("⚔ " + terms.ui({'pc': 'pc_wins', 'opponent': 'opponent_wins',
+                                      'tie': 'tie'}[result['winner']]))
     if result.get('death_roll'):
-        tally = result['tally']
-        lines.append(f"Lyckade {tally['lyckade']}/3 · misslyckade {tally['misslyckade']}/3")
+        lines.append(terms.ui('tally', **result['tally']))
         if result['dead']:
-            lines.append("💀 Tre misslyckade: rollpersonen dör. Kör Death Protocol.")
+            lines.append("💀 " + terms.ui('dies'))
         elif result['recovered']:
-            lines.append(f"▲{result['recovered']} KP: rollpersonen överlever.")
+            lines.append(terms.ui('survives', n=result['recovered']))
     if result.get('condition'):
         lines.append(f"CONDITION_ADDED {result['character']}: {result['condition']}")
     if result.get('improvement_mark'):
-        lines.append(f"Förbättringskryss: {result['improvement_mark']}")
+        lines.append(f"{terms.ui('marks')}: {result['improvement_mark']}")
     return "\n".join(lines)
 
 
 def _add_roll_args(parser: argparse.ArgumentParser) -> None:
     what = parser.add_mutually_exclusive_group(required=True)
     what.add_argument('--skill', help='Skill name, looked up on the sheet')
-    what.add_argument('--attribute', help=', '.join(ATTRIBUTES))
-    parser.add_argument('--fv', type=int,
+    what.add_argument('--attribute', help=', '.join(ATTRIBUTE_IDS))
+    parser.add_argument('--value', type=int,
                         help='NPC/monster value, or an explicit override for the PC')
-    parser.add_argument('--fordel', action='append', default=[], metavar='REASON',
+    parser.add_argument('--boon', action='append', default=[], metavar='REASON',
                         help='One boon, with its reason (repeatable)')
-    parser.add_argument('--nackdel', action='append', default=[], metavar='REASON',
+    parser.add_argument('--bane', action='append', default=[], metavar='REASON',
                         help='One bane, with its reason (repeatable); the sheet adds its own')
-    parser.add_argument('--avstand', action='store_true',
+    parser.add_argument('--ranged', action='store_true',
                         help='Ranged attack with a skill that is not ranged itself (thrown)')
 
 
 def main():
     json_mode = wants_json()
-    parser = argparse.ArgumentParser(description="Roll-under checks (Drakar och Demoner)")
+    parser = argparse.ArgumentParser(description="Roll-under checks (Dragonbane)")
     sub = parser.add_subparsers(dest='action', required=True)
 
     check = sub.add_parser('check', help='Skill or attribute check')
@@ -612,9 +620,9 @@ def main():
 
     opposed = sub.add_parser('opposed', help='PC against an NPC or monster')
     _add_roll_args(opposed)
-    opposed.add_argument('--vs-fv', type=int, required=True, help="Opponent's value")
-    opposed.add_argument('--vs-fordel', action='append', default=[], metavar='REASON')
-    opposed.add_argument('--vs-nackdel', action='append', default=[], metavar='REASON')
+    opposed.add_argument('--vs-value', type=int, required=True, help="Opponent's value")
+    opposed.add_argument('--vs-boon', action='append', default=[], metavar='REASON')
+    opposed.add_argument('--vs-bane', action='append', default=[], metavar='REASON')
     role = opposed.add_mutually_exclusive_group()
     role.add_argument('--defending', action='store_true',
                       help='The opponent is the active party')
@@ -624,36 +632,36 @@ def main():
     push.add_argument('--name', required=True, help='Player character name')
     push.add_argument('--condition', required=True, help=', '.join(ROLL_UNDER_CONDITIONS))
 
-    sub.add_parser('death', help='Death roll for a character at 0 KP')
+    sub.add_parser('death', help='Death roll for a character at 0 HP')
     sub.add_parser('mark', help='Add an improvement mark').add_argument('skill')
     sub.add_parser('improve', help='End of session: roll every mark')
     sub.add_parser('session-end', help='Questions and skills that can be marked')
     teacher = sub.add_parser('teacher', help='A shift of training')
     teacher.add_argument('skill')
-    teacher.add_argument('--teacher-fv', type=int, required=True)
+    teacher.add_argument('--teacher-value', type=int, required=True)
     weakness = sub.add_parser('weakness', help='Set or strike the weakness')
     weakness.add_argument('text', nargs='?')
     coin = sub.add_parser('coin', help='Add or spend coins')
-    coin.add_argument('kind', choices=sorted(COINS))
+    coin.add_argument('kind', help="gold, silver, copper or the campaign's own word")
     coin.add_argument('amount', type=int)
-    sub.add_parser('vp', help='Spend or restore VP').add_argument('amount', type=int)
+    sub.add_parser('wp', help='Spend or restore WP').add_argument('amount', type=int)
     sub.add_parser('memento', help='Set or remove the memento').add_argument('text', nargs='?')
     sub.add_parser('dead', help='A companion dies')
-    hidden = sub.add_parser('dold', help='Secret roll, coded output')
-    hidden.add_argument('fv', type=int)
+    hidden = sub.add_parser('secret', help='Secret roll, coded output')
+    hidden.add_argument('value', type=int)
     hidden.add_argument('advantage', type=int, nargs='?', default=0,
                         help='1 boon, -1 bane')
 
     for command in (check, opposed, push, sub.choices['death']):
-        command.add_argument('--slag', action='append', default=[], metavar='RESULT',
-                             help="A die the player rolled: 1-20, drakslag, demonslag")
+        command.add_argument('--die', action='append', default=[], metavar='RESULT',
+                             help="A die the player rolled: 1-20, dragon, demon")
         command.add_argument('--preview', action='store_true',
                              help='Say what to roll, without rolling')
-    sub.choices['improve'].add_argument('--slag', action='append', default=[],
+    sub.choices['improve'].add_argument('--die', action='append', default=[],
                                         metavar='SKILL=RESULT')
 
     for name in ('check', 'opposed', 'death', 'mark', 'improve', 'session-end', 'teacher',
-                 'weakness', 'coin', 'vp', 'memento', 'dead'):
+                 'weakness', 'coin', 'wp', 'memento', 'dead'):
         sub.choices[name].add_argument('--member', help='A party companion, not the PC')
 
     args = parser.parse_args(strip_json_flag(sys.argv[1:]))
@@ -662,25 +670,25 @@ def main():
         if member and getattr(args, 'npc', False):
             raise ValueError("use --member or --npc, not both")
         rolls = RollUnder(member=member)
-        if args.action == 'dold':
-            code = rolls.hidden(args.fv, args.advantage)
-            emit({'kod': code}, code, json_mode)
+        if args.action == 'secret':
+            code = rolls.hidden(args.value, args.advantage)
+            emit({'code': code}, code, json_mode)
             return
-        if args.action in ('coin', 'vp', 'memento', 'dead'):
+        if args.action in ('coin', 'wp', 'memento', 'dead'):
             result = (rolls.coin(args.kind, args.amount) if args.action == 'coin' else
-                      rolls.willpower(args.amount) if args.action == 'vp' else
+                      rolls.willpower(args.amount) if args.action == 'wp' else
                       rolls.memento(args.text) if args.action == 'memento' else rolls.dead())
             emit(result, " · ".join(f"{k}: {v}" for k, v in result.items()), json_mode)
             return
         faces, preview, reported = None, False, {}
         if args.action == 'improve':
-            for value in args.slag:
-                skill, _, die = value.rpartition('=')
+            for entry in args.die:
+                skill, _, die = entry.rpartition('=')
                 if not skill:
-                    raise ValueError(f"--slag takes SKILL=RESULT here, not '{value}'")
-                reported[skill] = parse_die(die)
-        elif hasattr(args, 'slag'):
-            faces = [parse_die(v) for v in args.slag] or None
+                    raise ValueError(f"--die takes SKILL=RESULT here, not '{entry}'")
+                reported[skill] = parse_die(die, rolls.terms)
+        elif hasattr(args, 'die'):
+            faces = [parse_die(v, rolls.terms) for v in args.die] or None
             preview = args.preview
             # With player rolls ON the PC's dice are the player's to throw.
             # Companions' dice are always the GM's to throw.
@@ -689,30 +697,35 @@ def main():
                 preview = True
         if args.action == 'session-end':
             result = rolls.session_end()
-            text = [f"{result['character']} · svaghet: {result['svaghet'] or '(ingen)'}"]
-            text += [f"{i}. {q}" for i, q in enumerate(result['fragor'], 1)]
-            text.append(f"Redan kryssade: {', '.join(result['markerade']) or '(inga)'}")
-            text.append("Valbara: " + ', '.join(f"{n} {v}" for n, v in result['valbara'].items()))
+            words = rolls.terms
+            nothing = f"({words.ui('none')})"
+            text = [f"{result['character']} · {words.ui('weakness')}: "
+                    f"{result['weakness'] or nothing}"]
+            text += ([f"{i}. {q}" for i, q in enumerate(result['questions'], 1)]
+                     or [words.ui('no_questions')])
+            text.append(f"{words.ui('marked')}: {', '.join(result['marked']) or nothing}")
+            text.append(f"{words.ui('available')}: "
+                        + ', '.join(f"{n} {v}" for n, v in result['available'].items()))
             emit(result, "\n".join(text), json_mode)
             return
         if args.action == 'check':
-            result = rolls.check(args.skill, args.attribute, args.fv, args.fordel,
-                                 args.nackdel, args.npc, args.no_push, args.avstand,
+            result = rolls.check(args.skill, args.attribute, args.value, args.boon,
+                                 args.bane, args.npc, args.no_push, args.ranged,
                                  faces, preview)
         elif args.action == 'opposed':
-            result = rolls.opposed(args.vs_fv, args.skill, args.attribute, args.fv,
-                                   args.fordel, args.nackdel, args.vs_fordel,
-                                   args.vs_nackdel, args.defending, args.open,
-                                   args.avstand, faces, preview)
+            result = rolls.opposed(args.vs_value, args.skill, args.attribute, args.value,
+                                   args.boon, args.bane, args.vs_boon,
+                                   args.vs_bane, args.defending, args.open,
+                                   args.ranged, faces, preview)
         elif args.action in ('mark', 'improve', 'teacher', 'weakness'):
             if args.action == 'improve' and not reported and not member and rolls.player_rolls():
-                raise ValueError("player rolls are ON: ask for a T20 per mark and pass "
-                                 "--slag SKILL=RESULT for each")
+                raise ValueError("player rolls are ON: ask for a D20 per mark and pass "
+                                 "--die SKILL=RESULT for each")
             result = (rolls.mark(args.skill) if args.action == 'mark' else
                       rolls.improve(reported) if args.action == 'improve' else
-                      rolls.teacher(args.skill, args.teacher_fv) if args.action == 'teacher' else
+                      rolls.teacher(args.skill, args.teacher_value) if args.action == 'teacher' else
                       rolls.weakness(args.text))
-            emit(result, describe_advancement(result), json_mode)
+            emit(result, describe_advancement(result, rolls.terms), json_mode)
             return
         elif args.action == 'death':
             result = rolls.death_roll(faces, preview)
@@ -720,7 +733,7 @@ def main():
             result = rolls.push(args.name, args.condition, faces, preview)
     except ValueError as e:
         sys.exit(emit_error(e, json_mode))
-    emit(result, describe(result), json_mode)
+    emit(result, describe(result, rolls.terms), json_mode)
 
 
 if __name__ == "__main__":

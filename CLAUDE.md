@@ -25,20 +25,6 @@ Heavy mechanics + craft live in on-demand Skills (`.claude/skills/gm-*`).
 Every interaction: **CONTEXT → DECIDE → EXECUTE → PERSIST → NARRATE.**
 **Persist ALL state changes BEFORE narrating.** (Advisory hooks audit this; the original rule still stands.)
 
-## Spoilerfri visning (spelaren ser verktygsanropen)
-- Beskrivningen (`description`) på varje Bash-anrop ska vara neutral och identisk:
-  **"Spelledaren arbetar"**. Aldrig namn, färdigheter, monster, utfall eller avsikter.
-- Ändra aldrig JSON-filer med inline-python eller heredocs. Använd harnessens verktyg
-  (`gm-npc.sh`, `gm-player.sh`, `gm-condition.sh` osv.). Saknas ett verktyg för det du
-  behöver: säg till mellan scener i stället för att hacka.
-- Dolda slag (SLP:s smygande, fällor, motståndarnas avsikter) görs med så korta kommandon
-  som möjligt och avslöjas bara i berättelsen. I Drakar och Demoner:
-  `bash tools/gm-roll.sh dold <FV>`.
-- Inga spelledarhemligheter i kommandotexter. Anteckna neutralt och hänvisa till boken
-  (t.ex. "se bok s. 15") i stället för att skriva ut hemligheten.
-- Mynt, VP, minnessak, dödsslag och dödsfall ändras med `gm-roll.sh`
-  (`coin`, `vp`, `memento`, `death`, `dead`; `--member` för följeslagare).
-
 ## Stakes & Death (this is a loseable game)
 The PC CAN die. This is not a guaranteed power-fantasy. Fail-forward does NOT mean immortal — it means failure changes the situation, and sometimes the change is death.
 - **Some plot armor is fine, lethal stakes are mandatory.** Never kill on one unlucky roll in a trivial moment. DO let death land from: reckless play against over-leveled threats, ignored warnings, or a string of bad outcomes that has visibly tightened.
@@ -77,7 +63,7 @@ a Dune import ships its own combat/progression, not 5e. Resolution + harm +
 conditions + the three progression models live in `lib/game_core.py`.
 
 ## Dice
-**KIT `resolution: d20-roll-under` (Drakar och Demoner)?** The d20+mod/DC math below
+**KIT `resolution: d20-roll-under` (Dragonbane)?** The d20+mod/DC math below
 does not apply: roll with `bash tools/gm-roll.sh` and follow `gm-skills`. With player-rolls
 ON the player throws the dice and reports them (see `gm-skills`).
 

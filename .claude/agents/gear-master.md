@@ -18,13 +18,13 @@ Never use the D&D API, WebFetch, 5e stats or prices, or numbers from memory.
 
 1. **Weapons, armor, helmets** come from the user's private tables:
    ```bash
-   G="world-kits/drakar-och-demoner/private/chargen.json"
+   G="world-kits/dragonbane/private/chargen.json"
    jq '(.weapons, .armor, .helmets) | keys' "$G"     # names, in the book's language
    jq --arg n "<exact name>" '(.weapons + .armor + .helmets)[$n]' "$G"
    ```
    If the file is missing, say so.
 2. **Everything else, and all prices**: `bash tools/gm-search.sh "<item>" --rag-only`, searching in the book's language. No price in the book → say there is none. A price the GM sets must be labelled as the GM's own.
-3. **Persisting**: coins with `bash tools/gm-roll.sh coin gm|sm|km +N|-N` (`--member "<name>"` for companions; no automatic exchange). Packed items with `gm-player.sh inventory`. The equipped weapons, armor and helmet on the sheet have NO tool yet: say that the sheet was not updated, and never edit the JSON by hand.
+3. **Persisting**: coins with `bash tools/gm-roll.sh coin gold|silver|copper +N|-N` (`--member "<name>"` for companions; no automatic exchange). Packed items with `gm-player.sh inventory`. The equipped weapons, armor and helmet on the sheet have NO tool yet: say that the sheet was not updated, and never edit the JSON by hand.
 
 Answer in the language of the session, with item names and game terms exactly as the book spells them.
 

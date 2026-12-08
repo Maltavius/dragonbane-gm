@@ -1,63 +1,64 @@
 ---
 name: gm-skills
-description: Skill-check resolution — when to roll, the DC ladder, fail-forward philosophy, and margin-based consequences. Load whenever the player attempts something uncertain ("I try to..."). Resolution runs through the generic core (d20 vs DC, or roll-under for Drakar och Demoner); this is the judgment framework for when/how.
+description: Skill-check resolution — when to roll, the DC ladder, fail-forward philosophy, and margin-based consequences. Load whenever the player attempts something uncertain ("I try to..."). Resolution runs through the generic core (d20 vs DC, or roll-under for Dragonbane); this is the judgment framework for when/how.
 ---
 
 # Skill Checks
 
 The DC ladder below is 5e — use it only when the scene-context KIT block says `dnd5e`.
 
-## Drakar och Demoner (KIT `resolution: d20-roll-under`)
-This section REPLACES Process, DC ladder, Narrate by margin and spectacle XP below. "When to roll" and "Fail Forward" still apply. There is no DC: roll a T20 at or under the skill value (FV).
+## Dragonbane (KIT `resolution: d20-roll-under`)
+This section REPLACES Process, DC ladder, Narrate by margin and spectacle XP below. "When to roll" and "Fail Forward" still apply. There is no DC: roll a D20 at or under the skill value.
+
+**Words.** Skill names are those of the user's book, exactly as on the sheet. Attributes (STR CON AGL INT WIL CHA), conditions, coins and dragon/demon are accepted as these ids or as the campaign's words (`ruleset.json` → `terms`). Speak to the player in the campaign's words and language.
 
 **Every roll goes through the tool.** Never invent a result in the prose and never use `dice.py` for a check. Show the tool's output to the player. It reads the PC's value, conditions, armour and abilities from the sheet:
-- Skill: `bash tools/gm-roll.sh check --skill Smyga` · attribute (only when no skill covers the action): `... check --attribute STY`
-- SLP/monster: `... check --npc --skill Smyga --fv 12` (a skill an SLP's description does not list is FV 5)
-- A **monster attack** is never rolled to hit: it succeeds automatically. Do not use `check` for it. The PC may usually dodge (`check --skill Undvika`) but not parry, unless the attack says otherwise.
-- Boons/banes: `--fordel "hjälp av Bryn"` / `--nackdel "halt underlag"`, repeatable, one die each. They cancel one for one; each one left over adds a T20. Helping gives one boon (one helper only).
-- Automatic, do not add them yourself: conditions, armour and helmet banes, and fixed ability effects (`ruleset.ability_effects`). A thrown weapon needs `--avstand` so a helmet's ranged bane applies. A weapon too heavy for the PC's STY is NOT automatic: add `--nackdel`.
-- Death roll (PC at 0 KP): `bash tools/gm-roll.sh death`. It counts on the sheet and cannot be pushed. On the third failure run the Death Protocol.
+- Skill: `bash tools/gm-roll.sh check --skill <skill>` · attribute (only when no skill covers the action): `... check --attribute STR`
+- NPC/monster: `... check --npc --skill <skill> --value 12` (for a skill an NPC's description does not list, take the book's default value)
+- A **monster attack** is never rolled to hit: it succeeds automatically. Do not use `check` for it. The PC may usually dodge (`check --skill <dodge skill>`) but not parry, unless the attack says otherwise.
+- Boons/banes: `--boon "why"` / `--bane "why"`, repeatable, one die each. They cancel one for one; each one left over adds a D20. Helping gives one boon (one helper only).
+- Automatic, do not add them yourself: conditions, armour and helmet banes, and fixed ability effects (`ruleset.ability_effects`). A thrown weapon needs `--ranged` so a helmet's ranged bane applies. A weapon too heavy for the PC's STR is NOT automatic: add `--bane`.
+- Death roll (PC at 0 HP): `bash tools/gm-roll.sh death`. It counts on the sheet and cannot be pushed. On the third failure run the Death Protocol.
 - Improvement marks (dragon or demon on a skill) are set on the sheet automatically.
-- **Party companions** roll on their own sheets with `--member "<name>"` (not `--npc --fv`), so they get marks too. The GM rolls for them.
-- A companion at 0 KP: `gm-roll.sh death --member "<name>"`. Coins, VP, memento: `gm-roll.sh coin|vp|memento` (`--member` for companions).
-- Secret rolls (sneaking SLP, traps, intentions): `gm-roll.sh dold <FV> [1|-1]` → digit + A dragon, B success, C failure, D demon.
-- At 0 KP, damage through `gm-player.sh hp` counts as a failed death roll, and any healing above 0 clears the count.
-- Abilities are listed in the campaign's `abilities.json` (requirement, VP cost, text). Pay VP with `gm-player.sh vital vp -3`. Fights: see `gm-combat`.
-- `--fv` on a PC roll is a deliberate override only. If the tool says a value or attribute is missing, fix the sheet or `ruleset.json` (`"skills": [{"name": "Smyga", "attribute": "SMI"}]`). Do not guess.
+- **Party companions** roll on their own sheets with `--member "<name>"` (not `--npc --value`), so they get marks too. The GM rolls for them.
+- A companion at 0 HP: `gm-roll.sh death --member "<name>"`. Coins, WP, memento: `gm-roll.sh coin|wp|memento` (`--member` for companions).
+- Secret rolls (sneaking NPC, traps, intentions): `gm-roll.sh secret <value> [1|-1]` → digit + A dragon, B success, C failure, D demon.
+- At 0 HP, damage through `gm-player.sh hp` counts as a failed death roll, and any healing above 0 clears the count.
+- Abilities are listed in the campaign's `abilities.json` (requirement, WP cost, text). Pay WP with `gm-player.sh vital wp -3`. Fights: see `gm-combat`.
+- `--value` on a PC roll is a deliberate override only. If the tool says a value or attribute is missing, fix the sheet or `ruleset.json` (`"skills": [{"name": "<skill>", "attribute": "AGL"}]`). Do not guess.
 
 **Player rolls ON** (scene context says so; this overrides the "never ask for a number" rule): the player throws physical dice.
-1. Run the command as usual, without `--slag`. It rolls nothing and prints what to throw. ALWAYS tell the player whether it is **fördel, nackdel or neither**, how many T20, which one counts, the FV, and why. Then stop and wait.
-2. Run the same command again with their answer: `--slag 14` (or `--slag 14 --slag 6`). Accept `drakslag` and `demonslag` as written; pass them as `--slag drakslag`.
-3. Never invent or adjust their number. SLP, monsters and the opponent in an opposed roll are still rolled by the tool.
-This also covers `push` (preview first: it refuses before they roll) and `death`. For `improve`, ask for one T20 per mark: `--slag Smyga=14 --slag Svärd=3`.
+1. Run the command as usual, without `--die`. It rolls nothing and prints what to throw. ALWAYS tell the player whether it is **boon, bane or neither**, how many D20, which one counts, the skill value, and why. Then stop and wait.
+2. Run the same command again with their answer: `--die 14` (or `--die 14 --die 6`). Accept their word for a dragon or demon and pass it as `--die dragon` / `--die demon`.
+3. Never invent or adjust their number. NPCs, monsters and the opponent in an opposed roll are still rolled by the tool.
+This also covers `push` (preview first: it refuses before they roll) and `death`. For `improve`, ask for one D20 per mark: `--die <skill>=14 --die <skill>=3`.
 
-**Opposed rolls** (only when someone actively works against the PC): `bash tools/gm-roll.sh opposed --skill Smyga --vs-fv 12`. The PC is the active party; add `--defending` if the opponent is, or `--open` if neither is (arm wrestling). The active party must succeed, and wins on a lower or equal die. A tie in an open contest means roll again.
+**Opposed rolls** (only when someone actively works against the PC): `bash tools/gm-roll.sh opposed --skill <skill> --vs-value 12`. The PC is the active party; add `--defending` if the opponent is, or `--open` if neither is (arm wrestling). The active party must succeed, and wins on a lower or equal die. A tie in an open contest means roll again.
 
 **Pushing** (only when KIT says `push_rolls: ON`). After a failed PC roll, offer it:
 1. The player picks a condition the PC does not have AND explains how the action causes it. You may refuse an obviously unreasonable explanation; ask for another before rolling.
-2. `bash tools/gm-roll.sh push --name "<PC>" --condition Omtöcknad`. All dice are rerolled, the new result stands even if worse, and the condition is saved either way.
+2. `bash tools/gm-roll.sh push --name "<PC>" --condition <condition>`. All dice are rerolled, the new result stands even if worse, and the condition is saved either way.
 
-The tool refuses a demon, a death roll, a second push, a PC with all six conditions, and SLP/monsters. In an opposed roll only the active party (either side if open) may push; only the PC's die is rerolled.
+The tool refuses a demon, a death roll, a second push, a PC with all six conditions, and NPCs/monsters. In an opposed roll only the active party (either side if open) may push; only the PC's die is rerolled.
 
 **Only one chance** (outside combat): once rolled, no new roll for exactly the same goal. The player must try something else, wait until circumstances change noticeably, or let another character try.
 
 **Never a dead stop:** a failure always leaves some way forward, perhaps at the price of time, risk or gold.
 
 **Outside combat**, dragon and demon are story effects you choose. In combat and spellcasting the rulebook's own effects apply.
-- Drakslag (1): the character impresses everyone around, achieves more than intended, or does it faster than normal.
-- Demonslag (20): hurts themself, someone else or an object; makes a fool of themself in front of everyone; or makes a great deal of noise.
+- Dragon (1): the character impresses everyone around, achieves more than intended, or does it faster than normal.
+- Demon (20): hurts themself, someone else or an object; makes a fool of themself in front of everyone; or makes a great deal of noise.
 
-## Drakar och Demoner: end of session (at `/gm save` and `/gm end`, once per session)
-Start with `gm-roll.sh session-end`: it prints the questions, the marks so far and every skill that can still take one.
+## Dragonbane: end of session (at `/gm save` and `/gm end`, once per session)
+Start with `gm-roll.sh session-end`: it prints the book's questions (from `terms.session_questions`), the marks so far and every skill that can still take one.
 
 **Companions:** run the same steps for each with `--member "<name>"`. Show the player the questions and the selectable skills; **the player chooses**, you never pick for them.
 
-1. Ask the player each question; every yes, with a reason, gives ONE mark on a skill of their choice that is not marked (`gm-roll.sh mark "<skill>"`). Be generous, but you have the last word.
-   - Were you there for the session? · Did you explore a new place? · Did you defeat one or more dangerous enemies? · Did you overcome an obstacle without violence? · Did you give in to your weakness? (optional rule)
+1. Ask the player each question; every yes, with a reason, gives ONE mark on a skill of their choice that is not marked (`gm-roll.sh mark "<skill>"`). Be generous, but you have the last word. If the tool has no questions, take them from the rulebook.
 2. If they instead clearly acted AGAINST their weakness: two marks, and the weakness is overcome (`gm-roll.sh weakness`). After at least one whole session without one they may choose a new one (`gm-roll.sh weakness "<text>"`).
 3. `gm-roll.sh improve` and show the result. A skill reaching 18 gives a hero ability whose requirement they meet; add it to `features`.
 
-A teacher (FV 15+ and higher than the PC, a shift of training, expensive) gives one roll at once: `gm-roll.sh teacher "<skill>" --teacher-fv N`.
+A teacher (value 15+ and higher than the PC, a shift of training, expensive) gives one roll at once: `gm-roll.sh teacher "<skill>" --teacher-value N`.
 
 ## When to roll (dice add fun)
 - Uncertain outcome — could go either way

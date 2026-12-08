@@ -466,16 +466,16 @@ class PlayerManager(EntityManager):
             elif new_hp > 0 and char.get('status') == 'dying':
                 char['status'] = 'alive'
 
-        # Drakar och Demoner: damage at 0 KP is a failed death roll, and getting
+        # Roll-under: damage at 0 HP is a failed death roll, and getting
         # back above 0 by any means clears the count.
         failed_death_rolls = None
         if self.world_kit().resolution_model() == 'd20-roll-under':
             if current_hp == 0 and amount < 0:
-                tally = {'lyckade': 0, 'misslyckade': 0, **(char.get('dodsslag') or {})}
-                tally['misslyckade'] = failed_death_rolls = min(3, tally['misslyckade'] + 1)
-                char['dodsslag'] = tally
+                tally = {'successes': 0, 'failures': 0, **(char.get('death_rolls') or {})}
+                tally['failures'] = failed_death_rolls = min(3, tally['failures'] + 1)
+                char['death_rolls'] = tally
             elif current_hp == 0 and new_hp > 0:
-                char['dodsslag'] = {'lyckade': 0, 'misslyckade': 0}
+                char['death_rolls'] = {'successes': 0, 'failures': 0}
 
         # Save character
         if not self._save_character(name, char):

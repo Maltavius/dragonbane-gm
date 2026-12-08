@@ -69,9 +69,9 @@ if [ ! -f "$CHAR" ]; then
     exit 0
 fi
 
-# --- Drakar och Demoner (d20 roll-under) ------------------------------------
-# Its own sheet and Swedish HUD: no level, XP, AC or gp. Every other campaign
-# falls through to the layout below.
+# --- Dragonbane (d20 roll-under) --------------------------------------------
+# Its own sheet and HUD: no level, XP, AC or gp. The words come from the
+# campaign's ruleset.json -> terms. Every other campaign falls through below.
 MODEL=$(jq -r '.resolution | if type == "object" then .model else . end // empty' "$CAMP/ruleset.json" 2>/dev/null)
 if [ "$MODEL" = "d20-roll-under" ]; then
     # Print one value, or "–" when it is missing or the file cannot be read.
@@ -81,37 +81,45 @@ if [ "$MODEL" = "d20-roll-under" ]; then
         printf '%s' "${v:-–}"
     }
     num() { case "$1" in ''|*[!0-9]*) return 1 ;; esac; }
+    # A word from the campaign's terms: term <path> <English default>.
+    term() {
+        local v
+        v=$(jq -r ".terms.$1 // empty" "$CAMP/ruleset.json" 2>/dev/null)
+        printf '%s' "${v:-$2}"
+    }
 
     NAME=$(field "$CHAR" '.name');          RACE=$(field "$CHAR" '.race')
     CLASS=$(field "$CHAR" '.class');        STATUS=$(field "$CHAR" '.status')
     HP_CUR=$(field "$CHAR" '.hp.current');  HP_MAX=$(field "$CHAR" '.hp.max')
-    VP_CUR=$(field "$CHAR" '.vp.current');  VP_MAX=$(field "$CHAR" '.vp.max')
-    ARMOUR=$(field "$CHAR" '.rustning.skyddsvarde')
-    HELMET=$(field "$CHAR" '.hjalm.skyddsvarde')
-    GM=$(field "$CHAR" '.gold'); SM=$(field "$CHAR" '.silver'); KM=$(field "$CHAR" '.koppar')
+    WP_CUR=$(field "$CHAR" '.wp.current');  WP_MAX=$(field "$CHAR" '.wp.max')
+    ARMOUR=$(field "$CHAR" '.armor.rating')
+    HELMET=$(field "$CHAR" '.helmet.rating')
+    GOLD_N=$(field "$CHAR" '.gold'); SILVER_N=$(field "$CHAR" '.silver'); COPPER_N=$(field "$CHAR" '.copper')
     CONDS=$(jq -r '(.conditions // []) | join(", ")' "$CHAR" 2>/dev/null)
     LOC=$(field "$OVER" '.player_position.current_location')
     DATE=$(field "$OVER" '.current_date');  TOD=$(field "$OVER" '.time_of_day')
 
-    # KP drives the bar colour, the frame and the status word.
+    # HP drives the bar colour, the frame and the status word.
     FILLED=0; HPC="$DIM"; STATE="–"; STATEC="$DIM"; RULEC="$FAINT"; ORNC="$TEAL"
     if num "$HP_CUR" && num "$HP_MAX" && [ "$HP_MAX" -gt 0 ]; then
         FILLED=$(( HP_CUR * 10 / HP_MAX ))
         [ "$FILLED" -gt 10 ] && FILLED=10
         if   [ $(( HP_CUR * 100 )) -ge $(( HP_MAX * 75 )) ]; then
-            HPC="$GREEN"; STATE="Oskadd"
+            HPC="$GREEN"; STATE=$(term ui.unhurt Unhurt)
         elif [ $(( HP_CUR * 100 )) -ge $(( HP_MAX * 30 )) ]; then
-            HPC="$AMBER"; STATE="Sårad"; STATEC="$AMBER"; RULEC="$AMBER"; ORNC="$AMBER"
+            HPC="$AMBER"; STATE=$(term ui.wounded Wounded); STATEC="$AMBER"; RULEC="$AMBER"; ORNC="$AMBER"
         else
-            HPC="$RED"; STATE="Svårt sårad"
+            HPC="$RED"; STATE=$(term ui.badly_wounded "Badly wounded")
             STATEC="${BOLD}${RED}"; RULEC="$STATEC"; ORNC="$STATEC"
         fi
         if [ "$HP_CUR" -eq 0 ]; then
-            STATE="Döende · dödsslag $(field "$CHAR" '.dodsslag.lyckade') lyckade / $(field "$CHAR" '.dodsslag.misslyckade') misslyckade"
+            STATE=$(term ui.dying "Dying · death rolls {successes} successes / {failures} failures")
+            STATE=${STATE//\{successes\}/$(field "$CHAR" '.death_rolls.successes')}
+            STATE=${STATE//\{failures\}/$(field "$CHAR" '.death_rolls.failures')}
         fi
     fi
     if [ "$STATUS" = "dead" ]; then
-        FILLED=0; HPC="$RED"; STATE="Död"
+        FILLED=0; HPC="$RED"; STATE=$(term ui.dead Dead)
         STATEC="${BOLD}${RED}"; RULEC="$STATEC"; ORNC="$STATEC"
     fi
 
@@ -123,14 +131,14 @@ if [ "$MODEL" = "d20-roll-under" ]; then
     DEFENCE="$ARMOUR"
     if num "$HELMET"; then
         BASE=0; num "$ARMOUR" && BASE="$ARMOUR"
-        DEFENCE="$(( BASE + HELMET )) (varav hjälm $HELMET)"
+        DEFENCE="$(( BASE + HELMET )) ($(term ui.of_which_helmet helmet) $HELMET)"
     fi
     TAIL="${STATEC}${STATE}${RESET}"
     [ -n "$CONDS" ] && TAIL+=" ${SEP} ${AMBER}${CONDS}${RESET}"
 
     divider "$RULEC" "$ORNC"
     printf '%s\n' "${TEAL}⚔ ${BOLD}${NAME}${RESET}  ${DIM}${RACE} ${CLASS}${RESET}  ${SEP}  ${AMBER}${LOC}${RESET}"
-    printf '%s\n' "  KP ${HPC}${BAR}${RESET} ${HP_CUR}/${HP_MAX} ${SEPV} VP ${VP_CUR}/${VP_MAX} ${SEPV} ${DIM}Rustning${RESET} ${DEFENCE} ${SEPV} ${GOLD}${GM} gm ${SM} sm ${KM} km${RESET} ${SEPV} ${TAIL}"
+    printf '%s\n' "  $(term ui.hp HP) ${HPC}${BAR}${RESET} ${HP_CUR}/${HP_MAX} ${SEPV} $(term ui.wp WP) ${WP_CUR}/${WP_MAX} ${SEPV} ${DIM}$(term ui.armor Armor)${RESET} ${DEFENCE} ${SEPV} ${GOLD}${GOLD_N} $(term coins.gold gc) ${SILVER_N} $(term coins.silver sc) ${COPPER_N} $(term coins.copper cc)${RESET} ${SEPV} ${TAIL}"
     printf '  %s%s %s %s%s\n' "$DIM" "$DATE" "$SEP" "$TOD" "$RESET"
     divider "$RULEC" "$ORNC"
     exit 0

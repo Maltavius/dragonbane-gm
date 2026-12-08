@@ -32,8 +32,8 @@ The goal of this branch is to make **Dragonbane** (Swedish: *Drakar och Demoner*
 
 **Not done yet:**
 
-- **Other languages.** The PDF parser, several commands, data keys and printed messages are Swedish.
-- **Creation and equipment tables.** Nothing generates them from your PDF yet, so a fresh clone cannot create characters or look up gear.
+- **Other languages.** Commands and data keys are English and your book's words are read from `terms` in the campaign's `ruleset.json`, but the PDF parser only knows the Swedish edition.
+- **Skills, terms and tables.** Nothing generates them from your PDF yet, so a fresh clone cannot create characters, roll skills or look up gear.
 - **Magic.** Spells are free text, and `spell-caster` still only knows D&D 5e.
 - **Equipment changes.** No command updates the weapons, armor or helmet on a sheet.
 - **Prices and loot.** No price list is read in, and `loot-dropper` is D&D 5e only.
