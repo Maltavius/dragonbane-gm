@@ -79,6 +79,29 @@ def read_lines(path: str, pages: List[int] = None, columns: bool = True) -> List
     return lines
 
 
+def printed_numbers(path: str, pages) -> Dict[int, int]:
+    """PDF page -> the number printed in its footer, where there is one."""
+    import pdfplumber
+
+    found: Dict[int, int] = {}
+    with pdfplumber.open(path) as pdf:
+        for number in sorted(set(pages)):
+            words = pdf.pages[number - 1].extract_words()
+            footer = [w["text"] for w in words
+                      if w["top"] >= FOOTER_TOP and w["text"].isdigit()]
+            if footer:
+                found[number] = int(footer[-1])
+    return found
+
+
+def page_list(problems: List[Dict[str, Any]]) -> str:
+    """The book's own page numbers first: the PDF counts the cover too."""
+    def where(p):
+        printed = p.get("printed")
+        return f"p.{printed} [pdf {p['page']}]" if printed else f"pdf page {p['page']}"
+    return ", ".join(f"{where(p)} ({p['problem']})" for p in problems)
+
+
 def _join(parts: List[str]) -> str:
     """Join wrapped lines, healing words hyphenated at the line break."""
     text = ""
@@ -581,6 +604,8 @@ def write(kind: str, pdfs: List[str], world_state_dir: str = None) -> Dict[str, 
             entries, problems = parse_monsters(lines, layout, read_lines(pdf, columns=False))
         else:
             entries, problems = parse_abilities(lines, layout), []
+        numbers = printed_numbers(pdf, [p["page"] for p in problems])
+        problems = [{**p, "printed": numbers.get(p["page"])} for p in problems]
         for entry in entries:
             entry["source"] = Path(pdf).name
         parsed.append(entries)
@@ -610,7 +635,7 @@ def main():
         lines += [f"  {school}: {n[0]} spells, {n[1]} tricks"
                   for school, n in result["schools"].items()]
     for source in result["sources"]:
-        pages = ", ".join(f"p.{p['page']} ({p['problem']})" for p in source["problems"])
+        pages = page_list(source["problems"])
         lines.append(f"  {source['source']}: {source['count']}"
                      + (f" · not parsed: {pages}" if pages else ""))
     emit(result, "\n".join(lines), json_mode)

@@ -301,3 +301,9 @@ def test_a_hyphenated_title_is_one_word_and_a_later_title_is_ignored():
 def test_the_first_source_wins_on_duplicate_names():
     first, second = {"name": "Giantspider", "hp": 1}, {"name": "Giants Pider", "hp": 2}
     assert books.merge_by_name([[first], [second]]) == [first]
+
+
+def test_unread_pages_are_named_by_the_printed_number():
+    assert books.page_list([{"page": 101, "printed": 99, "problem": "no name"},
+                            {"page": 2, "printed": None, "problem": "no name"}]) == (
+        "p.99 [pdf 101] (no name), pdf page 2 (no name)")
