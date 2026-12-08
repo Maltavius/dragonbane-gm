@@ -269,6 +269,14 @@ def _monster_page(page, title, table=True):
     return lines
 
 
+def test_text_elsewhere_on_the_page_is_not_part_of_the_last_attack():
+    # Indented like a continuation and after a finished sentence, but far below.
+    lines = _monster_page(1, "BEAST") + [
+        _line("An unrelated box.", "Hideout-Regular", 1, 1, 600, 337)]
+    attacks = books.parse_monsters(lines, LAYOUT)[0][0]["attacks"]
+    assert attacks[-1]["text"] == "Text goes on here."
+
+
 def test_monster_stat_block_and_attack_table():
     monsters, problems = books.parse_monsters(_monster_page(1, "BEAST"), LAYOUT)
     assert problems == []

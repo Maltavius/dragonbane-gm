@@ -75,6 +75,15 @@ def test_a_chapter_title_splits_the_columns():
     assert found["Earlier"]["description"] == "Invented effect."
 
 
+def test_a_box_inside_a_sentence_stays_out_of_the_spell():
+    page = Page()
+    page.spell("PUDDLE", "Wetcraft", text="The water then")
+    page.add("Beast: A boxed", "Head-Bold", 9.0).add("note.", "Head-Regular", 9.0)
+    page.add("rises.").add("Lasting: until dusk.", "Head-Bold", 9.0)
+    found, _ = parse(page)
+    assert found["Puddle"]["description"] == "The water then rises. Lasting: until dusk."
+
+
 def test_tricks_run_down_both_columns_and_recipes_are_not_spells():
     page = Page()
     page.add("CANTRIPS", "Head-Bold", 11.5)

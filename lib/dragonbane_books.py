@@ -413,6 +413,15 @@ def _stat_blocks(lines: List[Line], layout: Dict[str, Any]) -> List[Dict[str, An
     return blocks
 
 
+def _continues(row: Dict[str, Any], line: Line) -> bool:
+    """A sentence may run on anywhere; after a finished one the attack only goes on
+    right below, not in a stat block or table elsewhere on the page."""
+    last = row["last"]
+    return (not row["text"][-1].endswith(SENTENCE_END)
+            or ((line.page, line.column) == (last.page, last.column)
+                and 0 < line.top - last.top <= 30))
+
+
 TABLE_HEAD = re.compile(r"^[TD](4|6|8|10|12)\b")
 
 
@@ -453,19 +462,24 @@ def _attack_tables(lines: List[Line], layout: Dict[str, Any]) -> List[Dict[str, 
         row = ATTACK_ROW.match(line.text)
         if rows and (line.page, line.column) == (rows[-1]["page"], column) \
                 and number_x + 10 < line.x0 < number_x + 60:
-            if row or "Bold" not in line.font or emphasis in line.font:
+            if (row or "Bold" not in line.font or emphasis in line.font) \
+                    and _continues(rows[-1], line):
                 rows[-1]["text"].append(line.text)
+                rows[-1]["last"] = line
             continue
         first = int(row.group(1)) if row else 0
         if row and (first == 1 or (rows and first == faces() + 1)):
             if first == 1:
                 close()
             rows.append({"faces": list(range(first, int(row.group(2) or first) + 1)),
-                         "page": line.page, "text": [row.group(3)], "wide": line.wide})
+                         "page": line.page, "text": [row.group(3)], "wide": line.wide,
+                         "last": line})
             number_x, column = line.x0, line.column
         elif rows and line.x0 > number_x + 5 and line.page - rows[-1]["page"] <= 1 \
-                and ("Bold" not in line.font or emphasis in line.font):
+                and ("Bold" not in line.font or emphasis in line.font) \
+                and _continues(rows[-1], line):
             rows[-1]["text"].append(line.text)
+            rows[-1]["last"] = line
             rows[-1]["wide"] = rows[-1]["wide"] or line.wide
     close()
     return tables
@@ -569,7 +583,9 @@ def _spell(lines: List[Line], start: int, words: Dict[str, str], fonts: Dict[str
         # A bold body face signs a quotation.
         prose = ((fonts["body"] in line.font and "-Bold" not in line.font)
                  or fonts["symbol"] in line.font)
-        lead_in = (bool(text) and heading and "Bold" in line.font and ":" in line.text
+        # A lead-in opens a paragraph: inside a sentence it belongs to a box beside it.
+        lead_in = (bool(text) and text[-1].endswith(SENTENCE_END) and heading
+                   and "Bold" in line.font and ":" in line.text
                    and 8.5 <= line.size < HEADING_SIZE)
         if line.size <= TEXT_SIZE and (prose or lead_in):
             text.append(line.text)
