@@ -1600,7 +1600,7 @@ def main():
 
     if args.action == 'start':
         summary = manager.start_session()
-        print(json.dumps(summary, indent=2))
+        print(json.dumps(summary, indent=2, ensure_ascii=False))
 
     elif args.action == 'end':
         summary_text = ' '.join(args.summary)
@@ -1610,12 +1610,12 @@ def main():
 
     elif args.action == 'status':
         status = manager.get_status()
-        print(json.dumps(status, indent=2))
+        print(json.dumps(status, indent=2, ensure_ascii=False))
 
     elif args.action == 'move':
         location = ' '.join(args.location)
         result = manager.move_party(location)
-        print(json.dumps(result, indent=2))
+        print(json.dumps(result, indent=2, ensure_ascii=False))
 
     elif args.action == 'save':
         name = ' '.join(args.name)
@@ -1628,7 +1628,7 @@ def main():
     elif args.action == 'list-saves':
         saves = manager.list_saves()
         if saves:
-            print(json.dumps(saves, indent=2))
+            print(json.dumps(saves, indent=2, ensure_ascii=False))
         else:
             print("No saves found")
 

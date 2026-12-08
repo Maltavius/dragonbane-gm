@@ -706,7 +706,7 @@ def main():
         # Prepare document for extraction
         filepath = sys.argv[2]
         result = extractor.prepare_for_agents(filepath)
-        print(json.dumps(result, indent=2))
+        print(json.dumps(result, indent=2, ensure_ascii=False))
 
     elif command == "merge":
         # Merge agent results
@@ -728,7 +728,7 @@ def main():
     elif command == "review":
         # Review extracted content
         result = extractor.review_extraction()
-        print(json.dumps(result, indent=2))
+        print(json.dumps(result, indent=2, ensure_ascii=False))
 
     else:
         print(f"Unknown command: {command}")

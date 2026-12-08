@@ -155,7 +155,7 @@ def main():
         if json_mode:
             emit(result, json_mode=True)
         else:
-            print(json.dumps(result, indent=2))
+            print(json.dumps(result, indent=2, ensure_ascii=False))
         sys.exit(0 if ok else 1)
     elif args.action == 'review':
         # The human-facing draft. A drafted world is `confirmed: false` until the
@@ -164,7 +164,7 @@ def main():
         if json_mode:
             emit(summary, json_mode=True)
         else:
-            print(json.dumps(summary, indent=2))
+            print(json.dumps(summary, indent=2, ensure_ascii=False))
     elif args.action == 'confirm':
         if not wb.exists():
             sys.exit(emit_error('no world-bible.json to confirm', json_mode))
@@ -175,7 +175,7 @@ def main():
         if json_mode:
             emit(wb.bible, json_mode=True)
         else:
-            print(json.dumps(wb.bible, indent=2))
+            print(json.dumps(wb.bible, indent=2, ensure_ascii=False))
 
 
 if __name__ == "__main__":

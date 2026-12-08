@@ -204,7 +204,7 @@ def main():
     if json_mode:
         emit(out, json_mode=True)
     else:
-        print(json.dumps(out, indent=2))
+        print(json.dumps(out, indent=2, ensure_ascii=False))
         if args.action == "list":
             print(m.render(out))
 

@@ -384,7 +384,7 @@ def main() -> None:
     if args.appearance is not None:
         line = appearance_line(args.appearance)
         if args.json:
-            print(json.dumps({"name": args.appearance, "appearance": line}))
+            print(json.dumps({"name": args.appearance, "appearance": line}, ensure_ascii=False))
         elif line:
             print(line)
         else:
@@ -395,7 +395,7 @@ def main() -> None:
     if args.show_chronicler:
         chronicler = load_chronicler()
         if args.json:
-            print(json.dumps(chronicler or {}))
+            print(json.dumps(chronicler or {}, ensure_ascii=False))
         elif not chronicler:
             print("No chronicler set for this campaign yet.")
         else:
@@ -416,7 +416,7 @@ def main() -> None:
         except ImageGenError as e:
             print(f"[ERROR] {e}", file=sys.stderr)
             sys.exit(1)
-        print(json.dumps(data) if args.json else f"Chronicler saved: {data.get('name', '(unnamed)')}")
+        print(json.dumps(data, ensure_ascii=False) if args.json else f"Chronicler saved: {data.get('name', '(unnamed)')}")
         return
 
     prompt = args.prompt if args.prompt is not None else sys.stdin.read()
@@ -431,7 +431,7 @@ def main() -> None:
         sys.exit(1)
 
     if args.json:
-        print(json.dumps(result))
+        print(json.dumps(result, ensure_ascii=False))
     else:
         print(result["path"])
 

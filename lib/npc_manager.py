@@ -1139,7 +1139,7 @@ def main():
         tags = manager.get_tags(args.name)
         if tags:
             import json
-            print(json.dumps(tags, indent=2))
+            print(json.dumps(tags, indent=2, ensure_ascii=False))
         else:
             sys.exit(1)
 
@@ -1148,14 +1148,14 @@ def main():
         if voice is None:
             sys.exit(1)
         import json
-        print(json.dumps(voice, indent=2))
+        print(json.dumps(voice, indent=2, ensure_ascii=False))
 
     elif args.action == 'inner-life':
         il = manager.get_inner_life(args.name)
         if il is None:
             sys.exit(1)
         import json
-        print(json.dumps(il, indent=2))
+        print(json.dumps(il, indent=2, ensure_ascii=False))
 
     elif args.action == 'set-inner':
         if not manager.set_inner_life(args.name, goal=args.goal, secret=args.secret,
@@ -1188,7 +1188,7 @@ def main():
             sys.exit(1)
         import json
         if json_mode:
-            print(json.dumps(va))
+            print(json.dumps(va, ensure_ascii=False))
         else:
             line = va_mod.format_line(args.name, va)
             print(line if line else "(no visual_appearance set yet)")
@@ -1202,7 +1202,7 @@ def main():
     elif args.action == 'list':
         npcs = manager.list_npcs(args.attitude, args.location, args.quest)
         import json
-        print(json.dumps(npcs, indent=2))
+        print(json.dumps(npcs, indent=2, ensure_ascii=False))
 
     elif args.action == 'promote':
         if not manager.promote_to_party_member(args.name):

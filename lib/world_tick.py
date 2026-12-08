@@ -156,7 +156,7 @@ def main():
         if json_mode:
             emit({"ticks": out}, json_mode=True)
         else:
-            print(json.dumps(out, indent=2))
+            print(json.dumps(out, indent=2, ensure_ascii=False))
 
 
 if __name__ == "__main__":

@@ -120,11 +120,11 @@ def main():
         emit(brief, json_mode=True)
     elif args.full and brief.get("chapter_text"):
         meta = {k: v for k, v in brief.items() if k != "chapter_text"}
-        print(json.dumps(meta, indent=2))
+        print(json.dumps(meta, indent=2, ensure_ascii=False))
         print("\n--- FULL CHAPTER SPAN (ground the scene in this) ---")
         print(brief["chapter_text"])
     else:
-        print(json.dumps(brief, indent=2))
+        print(json.dumps(brief, indent=2, ensure_ascii=False))
 
 
 if __name__ == "__main__":

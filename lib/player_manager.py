@@ -1318,7 +1318,7 @@ def main():
     elif args.action == 'get':
         char = manager.get_player(args.name)
         if char:
-            print(json.dumps(char, indent=2))
+            print(json.dumps(char, indent=2, ensure_ascii=False))
         else:
             sys.exit(1)
 
