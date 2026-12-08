@@ -93,3 +93,6 @@ world-state/archive/
 
 # Tables transcribed from the rule books (copyrighted): keep out of the repo
 world-kits/*/private/
+
+# The user's own ready-made characters (may come from a book)
+rollpersoner/
