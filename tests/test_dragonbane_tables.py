@@ -11,7 +11,7 @@ import pytest
 
 from lib.dragonbane_chargen import CharGen
 from lib.dragonbane_tables import (SCHEMA, layout_errors, load_draft, merge, validate,
-                                   write, write_gear, write_layout, write_pages)
+                                   write, write_gear, write_pages, write_words)
 from lib.schemas import validate_character
 
 from test_dragonbane_chargen import INVENTED, TEMPLATE
@@ -170,8 +170,8 @@ def test_adding_layout_words_leaves_everything_else(tmp_path):
     write(draft(), campaign, private)
     before = json.loads((campaign / "ruleset.json").read_text(encoding="utf-8"))
     with pytest.raises(ValueError, match="layout.spells.level"):
-        write_layout({"ruleset": {"layout": {"spells": {"level": ""}}}}, campaign, private)
-    write_layout({"ruleset": {"layout": {"spells": {"level": "Rank"}}}}, campaign, private)
+        write_words("layout", {"ruleset": {"layout": {"spells": {"level": ""}}}}, campaign, private)
+    write_words("layout", {"ruleset": {"layout": {"spells": {"level": "Rank"}}}}, campaign, private)
     after = json.loads((campaign / "ruleset.json").read_text(encoding="utf-8"))
     assert after["layout"]["spells"]["level"] == "Rank"
     before["layout"]["spells"]["level"] = "Rank"

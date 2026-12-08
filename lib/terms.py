@@ -24,11 +24,14 @@ from game_core import ROLL_UNDER_CONDITIONS
 
 ATTRIBUTE_IDS = tuple(ROLL_UNDER_CONDITIONS.values())
 COIN_IDS = ('gold', 'silver', 'copper')
+REST_IDS = ('round', 'stretch', 'shift')
+SHIFT_IDS = ('morning', 'day', 'evening', 'night')
 
 DEFAULTS = {
     'coins': {'gold': 'gc', 'silver': 'sc', 'copper': 'cc'},
     'dice': {'letter': 'D', 'dragon': 'dragon', 'demon': 'demon'},
     'items': {'backpack': 'backpack', 'ration': 'ration', 'magic': 'Magic'},
+    'time': {i: i for i in REST_IDS + SHIFT_IDS},
 }
 
 # Every line the tools print about a roll-under campaign.
@@ -87,6 +90,9 @@ UI = {
     'dying': 'Dying · death rolls {successes} successes / {failures} failures',
     'dead': 'Dead',
     'of_which_helmet': 'helmet',
+    'new_day': 'A new day began ({days}): write the date with gm-time.sh',
+    'deprived': 'lacks sleep ({n} shifts awake): VP and conditions do not heal',
+    'collapses': 'no VP left: collapses and sleeps at least a shift',
 }
 
 
@@ -138,6 +144,15 @@ class Terms:
 
     def item(self, key: str) -> str:
         return str(self._group('items')[key])
+
+    def time(self, ident: str) -> str:
+        return str(self._group('time')[ident])
+
+    def rest_id(self, text: str) -> Optional[str]:
+        return self._find_id('time', REST_IDS, text)
+
+    def shift_id(self, text: str) -> Optional[str]:
+        return self._find_id('time', SHIFT_IDS, text)
 
     def session_questions(self) -> List[str]:
         return list(self.raw.get('session_questions') or [])

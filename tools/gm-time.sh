@@ -7,6 +7,17 @@
 
 source "$(dirname "$0")/common.sh"
 
+# Dragonbane: rounds, stretches, shifts and rests (words from terms.time).
+#   gm-time.sh pass <n> round|stretch|shift
+#   gm-time.sh rest round|stretch|shift [--who "<name>" ... | --party]
+#                   [--care "<name>"] [--heal "[name=]<condition>"]
+#                   [--hp-die N ...] [--wp-die N]     (player rolls ON)
+if [ "$1" = "pass" ] || [ "$1" = "rest" ]; then
+    require_active_campaign
+    $PYTHON_CMD "$LIB_DIR/dragonbane_time.py" "$@"
+    exit $?
+fi
+
 if [ -z "$1" ] || [ -z "$2" ]; then
     echo "Usage: gm-time.sh <time_of_day> <date> [--ticks N] [--duration \"<text>\"]"
     echo "Example: gm-time.sh \"Dawn\" \"16th day of Harvestmoon, Year 1247\""
@@ -51,6 +62,9 @@ require_active_campaign
 $PYTHON_CMD "$LIB_DIR/time_manager.py" update "$TIME_OF_DAY" "$DATE"
 RESULT=$?
 if [ $RESULT -ne 0 ]; then exit $RESULT; fi
+
+# A new shift or date gives Dragonbane rests back (no-op for other kits).
+$PYTHON_CMD "$LIB_DIR/dragonbane_time.py" sync
 
 # Pressure: time passing advances every advance_on=time threat clock,
 # scaled to how much time actually passed (default 1).

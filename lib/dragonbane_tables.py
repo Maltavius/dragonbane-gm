@@ -29,7 +29,7 @@ from campaign_manager import CampaignManager
 from cli_output import emit, emit_error, strip_json_flag, wants_json
 from dragonbane_books import SPELL_WORDS
 from game_core import ROLL_UNDER_CONDITIONS, ROLL_UNDER_MODEL
-from terms import ATTRIBUTE_IDS, COIN_IDS, DEFAULTS, UI
+from terms import ATTRIBUTE_IDS, COIN_IDS, DEFAULTS, REST_IDS, SHIFT_IDS, UI
 
 ROOT = Path(__file__).parent.parent
 KIT_DIR = ROOT / "world-kits" / "dragonbane"
@@ -57,6 +57,7 @@ SCHEMA = {
             "items": {"backpack": "<word in the gear lists>", "ration": "<word in the gear lists>",
                       "magic": "<book's word for magic, written among a mage's abilities>"},
             "session_questions": ["<one end-of-session question>"],
+            "time": {i: "<book's word>" for i in REST_IDS + SHIFT_IDS},
             "ui": dict(UI),
         },
         "creation": {
@@ -261,7 +262,7 @@ def _terms(check: _Check, terms: Any) -> None:
         return
     known = {"attributes": ATTRIBUTE_IDS, "conditions": tuple(ROLL_UNDER_CONDITIONS),
              "coins": COIN_IDS, "dice": tuple(DEFAULTS["dice"]),
-             "items": tuple(DEFAULTS["items"]), "ui": tuple(UI)}
+             "items": tuple(DEFAULTS["items"]), "time": REST_IDS + SHIFT_IDS, "ui": tuple(UI)}
     check.need(not set(terms) - set(known) - {"session_questions"},
                f"terms: unknown part(s) {sorted(set(terms) - set(known) - {'session_questions'})}")
     for part, ids in known.items():
@@ -281,7 +282,7 @@ def _terms(check: _Check, terms: Any) -> None:
             continue
         check.need(not extra, f"terms.ui.{key}: unknown placeholder(s) {sorted(extra)}")
     # Words typed by the player must not mean two things.
-    for part in ("attributes", "conditions", "coins"):
+    for part in ("attributes", "conditions", "coins", "time"):
         check.unique([str(v) for v in (terms.get(part) or {}).values()], f"terms.{part}")
     check.words(terms.get("session_questions"), "terms.session_questions")
     ui = terms.get("ui") or {}
@@ -552,24 +553,24 @@ def write_gear(draft: Dict[str, Any], private: Path = None) -> Dict[str, Any]:
     return {"written": [str(tables_file)], "backup": str(backup), "notes": [counts] + notes}
 
 
-def write_layout(draft: Dict[str, Any], campaign: Optional[Path],
-                 private: Path = None) -> Dict[str, Any]:
-    """Add the draft's `ruleset.layout` words to the campaign's and the private
-    ruleset. Nothing else changes, and the old files are kept."""
-    new = (draft.get("ruleset") or {}).get("layout")
+def write_words(part: str, draft: Dict[str, Any], campaign: Optional[Path],
+                private: Path = None) -> Dict[str, Any]:
+    """Add the draft's `ruleset.layout` or `ruleset.terms` words to the campaign's
+    and the private ruleset. Nothing else changes, and the old files are kept."""
+    new = (draft.get("ruleset") or {}).get(part)
     if not isinstance(new, dict) or not new:
-        raise ValueError("the draft has no ruleset.layout")
+        raise ValueError(f"the draft has no ruleset.{part}")
     files = [f for f in (Path(private or PRIVATE) / "ruleset.json",
                          Path(campaign) / "ruleset.json" if campaign else None)
              if f and f.is_file()]
     updates = []
     for path in files:
         ruleset = json.loads(path.read_text(encoding="utf-8"))
-        ruleset["layout"] = merge(ruleset.get("layout") or {}, new)
+        ruleset[part] = merge(ruleset.get(part) or {}, new)
         check = _Check()
-        _layout(check, ruleset["layout"])
+        {"layout": _layout, "terms": _terms}[part](check, ruleset[part])
         if check.errors:
-            raise ValueError("the layout would not be valid:\n  " + "\n  ".join(check.errors))
+            raise ValueError(f"the {part} would not be valid:\n  " + "\n  ".join(check.errors))
         updates.append((path, ruleset))
     if not updates:
         raise ValueError("no ruleset.json to update")
@@ -594,8 +595,9 @@ def main():
     save = sub.add_parser("write", help="Validate and save draft files")
     gear = sub.add_parser("gear", help="Update only the gear tables from draft files")
     gear.add_argument("files", nargs="+")
-    words = sub.add_parser("layout", help="Add only `layout` words from draft files")
-    words.add_argument("files", nargs="+")
+    for part in ("layout", "terms"):
+        words = sub.add_parser(part, help=f"Add only `{part}` words from draft files")
+        words.add_argument("files", nargs="+")
     for p in (check, save):
         p.add_argument("files", nargs="+")
         p.add_argument("--pdf", action="append", default=[],
@@ -617,8 +619,9 @@ def main():
                  json_mode)
             return
         draft = load_draft(args.files)
-        if args.action == "layout":
-            result = write_layout(draft, CampaignManager("world-state").get_active_campaign_dir())
+        if args.action in ("layout", "terms"):
+            result = write_words(args.action, draft,
+                                 CampaignManager("world-state").get_active_campaign_dir())
             emit(result, "\n".join(f"wrote {f}" for f in result["written"]), json_mode)
             return
         if args.action == "gear":

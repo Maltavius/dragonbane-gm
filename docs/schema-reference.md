@@ -521,11 +521,18 @@ Invented examples are in `tests/fixtures/dragonbane/`.
 `validate_character`, given a roll-under kit, checks that the six `stats` and every skill
 value are integers, that each secondary skill has `value` and `attribute`, and that worn
 `armor` / `helmet` have `rating` and a `bane_on` list. `race` and `class` hold kin and
-profession. `rest` and `carrying_capacity` are stored but nothing computes from them.
+profession. `carrying_capacity` is stored but nothing computes from it. `rest` is described under Time.
 
 `gm-roll.sh equip` / `unequip` move gear between `weapons` (at most three), `armor`,
 `helmet` and `equipment`. A packed piece whose stats differ from the gear tables is kept
 in `stowed` (`{name: {slot, row}}`) so that `equip` gives the same stats back.
+
+## Time (roll-under)
+
+`campaign-overview.json` → `clock`: `{shift: morning|day|evening|night, stretches: 0-23,
+date}`, written by `gm-time.sh pass` / `rest`. Sheets carry `rest: {round, stretch}` (used
+this shift) and `awake_shifts` (3 or more: VP and conditions do not heal, and each further
+shift costs D6 VP). The words are `terms.time`, added with `gm-extract.sh tables-terms`.
 
 ## spells.json (roll-under, per campaign)
 
