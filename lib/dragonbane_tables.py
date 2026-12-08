@@ -643,6 +643,9 @@ def main():
         p.add_argument("--pdf", action="append", default=[],
                        help="A book to try `layout` on (may be repeated)")
     save.add_argument("--replace", action="store_true")
+    for p in (save, sub.choices["pages"]):
+        p.add_argument("--into", help="Write to this folder instead of the kit's private one; "
+                                      "no campaign is touched (to try the generator)")
     args = parser.parse_args(strip_json_flag(sys.argv[1:]))
 
     try:
@@ -654,7 +657,8 @@ def main():
             emit({"lines": lines}, "\n".join(lines), json_mode)
             return
         if args.action == "pages":
-            result = write_pages(args.pdf)
+            result = write_pages(args.pdf, Path(args.into) / "pages" / Path(args.pdf).stem
+                                 if args.into else None)
             emit(result, f"{result['pages']} pages in {result['folder']} (see index.txt)",
                  json_mode)
             return
@@ -680,8 +684,8 @@ def main():
             emit({"valid": True, "notes": notes},
                  "\n".join(["✓ valid"] + [f"  note: {n}" for n in notes]), json_mode)
             return
-        campaign = CampaignManager("world-state").get_active_campaign_dir()
-        result = write(draft, campaign, replace=args.replace, pdfs=args.pdf)
+        campaign = None if args.into else CampaignManager("world-state").get_active_campaign_dir()
+        result = write(draft, campaign, args.into, replace=args.replace, pdfs=args.pdf)
         emit(result, "\n".join([f"wrote {f}" for f in result["written"]]
                                + [f"note: {n}" for n in result["notes"]]), json_mode)
     except (ValueError, subprocess.CalledProcessError) as e:

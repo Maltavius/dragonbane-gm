@@ -627,7 +627,8 @@ case "$1" in
         #   tables-fonts <book.pdf> <page>    fonts, for the parser's `layout`
         #   tables-schema                     the shape of a draft
         #   tables-check <draft.json ...>     validate
-        #   tables-write <draft.json ...> [--replace]
+        #   tables-write <draft.json ...> [--replace] [--into <folder>]
+        #   tables-pages <rules.pdf> --into <folder>   try it without touching your own
         #   tables-gear <draft.json ...>      only weapons, armor, helmets, aliases
         #   tables-layout <draft.json ...>    only ruleset.layout words
         #   tables-terms <draft.json ...>     only ruleset.terms words
