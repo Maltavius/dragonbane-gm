@@ -10,7 +10,8 @@ from pathlib import Path
 import pytest
 
 from lib.dragonbane_chargen import CharGen
-from lib.dragonbane_tables import SCHEMA, load_draft, merge, validate, write
+from lib.dragonbane_tables import (SCHEMA, layout_errors, load_draft, merge, validate,
+                                   write, write_pages)
 from lib.schemas import validate_character
 
 from test_dragonbane_chargen import INVENTED, TEMPLATE
@@ -67,6 +68,10 @@ def _broken(path, value):
     (("tables", "professions"), [{**INVENTED["professions"][0], "gear": [["Stone"]]}],
      "three lists"),
     (("tables", "weaknesses"), [], "tables.weaknesses"),
+    (("tables", "mementos"), ["A but\u00adton"], "soft hyphens"),
+    (("tables", "professions"), [{**INVENTED["professions"][0],
+                                  "gear": [["D8 silver"], ["Stone"], ["Stone"]]}],
+     "money belongs"),
 ])
 def test_what_is_wrong_is_named(path, value, error):
     errors, _ = validate(_broken(path, value))
@@ -138,3 +143,59 @@ def test_nothing_is_written_from_a_bad_draft_or_over_old_files(tmp_path):
     write(draft(), campaign, private, replace=True)
     assert list(private.glob("chargen.json.bak-*"))
     assert list(campaign.glob("ruleset.json.bak-*"))
+
+
+def test_a_layout_must_read_every_ability_the_tables_name():
+    data = draft()
+    named = {a for k in data["tables"]["kin"].values() for a in k["abilities"]}
+    named |= {a for p in data["tables"]["professions"] for a in p["abilities"]}
+    named |= {e["ability"] for e in data["ruleset"]["ability_effects"]}
+    read = [{"name": a.capitalize(), "description": "Text."} for a in named]
+    monster = {"size": "Big", "movement": "8", "armor": None}
+    errors = layout_errors(data, read[1:], [monster])
+    assert any("not read from the PDF" in e for e in errors)
+    assert any("layout.armor" in e for e in errors)
+    assert layout_errors(data, read, [{**monster, "armor": 2}]) == []
+    assert any("no monster" in e for e in layout_errors(data, read, []))
+
+
+def test_a_partly_translated_ui_is_pointed_out():
+    data = _broken(("ruleset", "terms"),
+                   {"ui": {"hp": "Vigour"}, "session_questions": ["q"]})
+    errors, notes = validate(data)
+    assert errors == [] and any("still English" in n for n in notes)
+
+
+def test_page_text_has_no_soft_hyphens(tmp_path, monkeypatch):
+    import lib.dragonbane_tables as tables
+
+    book = tmp_path / "book.pdf"
+    book.write_bytes(b"")
+    monkeypatch.setattr(tables, "read_pages", lambda pdf: ["ra\u00adtions"])
+    write_pages(str(book), tmp_path / "out")
+    assert (tmp_path / "out" / "001.txt").read_text(encoding="utf-8") == "rations"
+
+
+def test_gear_matches_the_tables_whatever_its_case(tmp_path, monkeypatch):
+    world, campaign = _campaign(tmp_path)
+    private = tmp_path / "private"
+    data = draft()
+    data["tables"]["weapons"]["Prod Stick"] = {"grip": "1h", "damage": "D6", "features": []}
+    data["tables"]["professions"][0]["gear"][0] = ["prod stick", "stone"]
+    write(data, campaign, private)
+
+    monkeypatch.setattr(random, "randint", lambda low, high: high)
+    gen = CharGen(str(world), private / "chargen.json")
+    gen.start()
+    gen.kin(roll=True)
+    gen.profession(data["tables"]["professions"][0]["name"])
+    gen.age("Sprout")
+    gen.attributes()
+    gen.name(roll=True)
+    gen.skills(["Tiptoe", "Paddle", "Whittling", "Chopping", "Pokery", "Fibbing",
+                "Haggling", "Tinkering"])
+    assert gen.gear(1)["items"] == ["Prod stick", "Stone"]
+    gen.detail('appearance', roll=True)
+    sheet = gen.finish()
+    assert [w["name"] for w in sheet["weapons"]] == ["Prod Stick"]
+    assert sheet["equipment"] == ["Stone"]

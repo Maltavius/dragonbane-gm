@@ -4,7 +4,8 @@ Skills, terms and creation tables from the user's own rulebook.
 
 The reading is done by the model, which works in any language and edition: `pages`
 turns the PDF into text, the model fills a JSON draft shaped as `schema` prints it,
-and this module checks the draft and writes it. Nothing from a book enters the
+and this module checks the draft and writes it. Given the PDF it also tries the
+draft's `layout` on it, since a wrong word there only shows as missing entries. Nothing from a book enters the
 repo: pages, drafts and tables stay in world-kits/dragonbane/private/.
 
 A draft is one or more JSON files with the top keys `ruleset` and `tables`; later
@@ -49,8 +50,10 @@ SCHEMA = {
             "attributes": {a: "<book's abbreviation>" for a in ATTRIBUTE_IDS},
             "conditions": {c: "<book's word>" for c in ROLL_UNDER_CONDITIONS},
             "coins": {c: "<short coin name>" for c in COIN_IDS},
-            "dice": {k: "<word>" for k in DEFAULTS["dice"]},
-            "items": {k: "<word, as it appears in the gear lists>" for k in DEFAULTS["items"]},
+            "dice": {"letter": "<die letter, as in 'D6'>", "dragon": "<book's word for rolling 1>",
+                     "demon": "<book's word for rolling 20>"},
+            "items": {"backpack": "<word in the gear lists>", "ration": "<word in the gear lists>",
+                      "magic": "<book's word for magic, written among a mage's abilities>"},
             "session_questions": ["<one end-of-session question>"],
             "ui": dict(UI),
         },
@@ -95,6 +98,28 @@ SCHEMA = {
 }
 
 
+# What the placeholders cannot say. Printed after the schema.
+NOTES = """Notes on the fields:
+- creation.ages.trained: ALL trained skills at that age, not only the free choices.
+- creation.damage_bonus: the die as printed, without '+'; null for none.
+- terms.coins: what the book writes after an amount.
+- terms.ui: translate every key. Where the book has a word for it, use that word.
+- professions.abilities: several entries mean the player chooses one.
+- professions.schools: keyed by the school's skill name (not the mage's title); each list
+  holds that school too. Schools are not listed in `skills`.
+- gear: one item per entry; 'two daggers' is two entries. Money goes in `silver`, not here.
+- weapons, armor, helmets: every row of the book's tables, not only starting gear.
+  Rows that modify a weapon (such as a quality) are not weapons.
+- aliases: only where a gear list's name differs from the table's. Case does not matter.
+- trinkets: gear items the book calls small or gives no weight.
+- mounts: animals and vehicles in the gear lists; they are not carried.
+- layout words are matched case-sensitively: copy them from `tables-fonts` output, not
+  from your own spelling. `kin_ability` is the word before the colon on a kin page.
+- layout.fonts: `heading` is the family of ability headings and stat blocks (no weight
+  suffix), `symbol` the font of the bullet lines, `body` the running text, `emphasis`
+  the font of skill names inside running text."""
+
+
 # ---------------------------------------------------------------- reading the PDF
 
 def read_pages(pdf: str) -> List[str]:
@@ -117,6 +142,7 @@ def write_pages(pdf: str, out_dir: Path = None) -> Dict[str, Any]:
     target.mkdir(parents=True, exist_ok=True)
     index = []
     for number, text in enumerate(read_pages(pdf), 1):
+        text = text.replace("\u00ad", "")     # soft hyphens would end up in names
         (target / f"{number:03d}.txt").write_text(text, encoding="utf-8")
         first = next((l.strip() for l in text.splitlines() if l.strip()), "")
         index.append(f"{number:03d}  {' '.join(first.split())[:60]}")
@@ -255,6 +281,10 @@ def _terms(check: _Check, terms: Any) -> None:
     for part in ("attributes", "conditions", "coins"):
         check.unique([str(v) for v in (terms.get(part) or {}).values()], f"terms.{part}")
     check.words(terms.get("session_questions"), "terms.session_questions")
+    ui = terms.get("ui") or {}
+    missing = [k for k in UI if k not in ui]
+    if ui and missing:
+        check.notes.append(f"terms.ui is partly translated; still English: {', '.join(missing)}")
 
 
 def _layout(check: _Check, layout: Any) -> None:
@@ -270,6 +300,19 @@ def _layout(check: _Check, layout: Any) -> None:
         check.need(isinstance(used.get(key), str) and used.get(key), f"layout.fonts.{key}: a text")
 
 
+def _texts(value: Any):
+    """Every key and text in a draft."""
+    if isinstance(value, dict):
+        for key, entry in value.items():
+            yield key
+            yield from _texts(entry)
+    elif isinstance(value, list):
+        for entry in value:
+            yield from _texts(entry)
+    elif isinstance(value, str):
+        yield value
+
+
 def validate(draft: Dict[str, Any]) -> Tuple[List[str], List[str]]:
     """(errors, notes). Nothing is written while there are errors."""
     check = _Check()
@@ -277,6 +320,9 @@ def validate(draft: Dict[str, Any]) -> Tuple[List[str], List[str]]:
     tables = draft.get("tables") or {}
     check.need(not set(ruleset) - set(RULESET_KEYS),
                f"ruleset: only {', '.join(RULESET_KEYS)} come from the book")
+
+    hyphened = sorted({t.replace("\u00ad", "|") for t in _texts(draft) if "\u00ad" in t})
+    check.need(not hyphened, f"soft hyphens (shown as |) copied from the PDF: {hyphened}")
 
     skills = ruleset.get("skills")
     names: List[str] = []
@@ -296,11 +342,13 @@ def validate(draft: Dict[str, Any]) -> Tuple[List[str], List[str]]:
     _terms(check, ruleset.get("terms"))
     _creation(check, ruleset.get("creation"))
     _layout(check, ruleset.get("layout"))
-    _tables(check, tables, names, ruleset.get("creation"))
+    coins = (ruleset.get("terms") or {}).get("coins") or {}
+    _tables(check, tables, names, ruleset.get("creation"), [*COIN_IDS, *coins.values()])
     return check.errors, check.notes
 
 
-def _tables(check: _Check, tables: Dict, skills: List[str], creation: Any) -> None:
+def _tables(check: _Check, tables: Dict, skills: List[str], creation: Any,
+            coins: List[str]) -> None:
     kin = tables.get("kin")
     wanted = [r.get("name") for r in (creation or {}).get("kin") or [] if isinstance(r, dict)]
     if check.need(isinstance(kin, dict) and kin, "tables.kin is missing"):
@@ -358,14 +406,66 @@ def _tables(check: _Check, tables: Dict, skills: List[str], creation: Any) -> No
             for items in sets:
                 gear += check.words(items, f"{where}.gear")
 
+    money = re.compile(r"^(\d*[^\W\d_]?\d+)\s+(" + "|".join(re.escape(str(c)) for c in coins)
+                       + r")\b", re.IGNORECASE)
+    paid = sorted({item for item in gear if money.match(item)})
+    check.need(not paid, f"money belongs in `silver`, not in gear: {paid}")
+
     # Not an error: most gear is ordinary equipment. A misspelled weapon shows here.
-    aliases = tables.get("aliases") or {}
-    special = known | set(tables.get("trinkets") or []) | set(tables.get("mounts") or [])
+    aliases = {a.casefold(): t for a, t in (tables.get("aliases") or {}).items()}
+    special = {n.casefold() for n in
+               [*known, *(tables.get("trinkets") or []), *(tables.get("mounts") or [])]}
     plain = sorted({o for item in gear for o in item.split("/")
-                    if aliases.get(o, o) not in special})
+                    if aliases.get(o.casefold(), o).casefold() not in special})
     if plain:
         check.notes.append(f"packed as ordinary equipment - check no weapon or armor is among "
                            f"them: {', '.join(plain)}")
+
+
+# ---------------------------------------------------------------- trying the layout
+
+def try_layout(draft: Dict[str, Any], pdfs: List[str]) -> Tuple[List[str], List[str]]:
+    """(errors, notes) from reading abilities and monsters with the draft's layout.
+    Every ability the tables name must be found, which shows a wrong word or font."""
+    from dragonbane_books import parse_abilities, parse_monsters, read_lines
+
+    layout = (draft.get("ruleset") or {}).get("layout")
+    if not layout:
+        return [], []
+    abilities, monsters, pages = [], [], []
+    for pdf in pdfs:
+        if not Path(pdf).is_file():
+            raise ValueError(f"no such file: {pdf}")
+        lines = read_lines(pdf)
+        abilities += parse_abilities(lines, layout)
+        found, problems = parse_monsters(lines, layout)
+        monsters += found
+        pages += [f"{Path(pdf).name} p.{p['page']} ({p['problem']})" for p in problems]
+    return layout_errors(draft, abilities, monsters), (
+        [f"layout read {len(abilities)} abilities and {len(monsters)} monsters"]
+        + ([f"not parsed: {', '.join(pages)}"] if pages else []))
+
+
+def layout_errors(draft: Dict[str, Any], abilities: List[Dict], monsters: List[Dict]) -> List[str]:
+    tables = draft.get("tables") or {}
+    named = {a for kin in (tables.get("kin") or {}).values() for a in kin.get("abilities") or []}
+    named |= {a for p in tables.get("professions") or [] for a in p.get("abilities") or []}
+    named |= {e.get("ability") for e in (draft.get("ruleset") or {}).get("ability_effects") or []}
+    read = {a["name"].casefold() for a in abilities}
+    errors = []
+    unread = sorted(a for a in named if a and a.casefold() not in read)
+    if unread:
+        errors.append(f"layout: abilities in the tables but not read from the PDF: {unread} "
+                      f"(check kin_ability, requirement, wp and fonts, or the spelling)")
+    empty = sorted(a["name"] for a in abilities if not a["description"])
+    if empty:
+        errors.append(f"layout: abilities read without text (fonts.body): {empty}")
+    if not monsters:
+        errors.append("layout: no monster read (ferocity, hp, fonts.heading, fonts.symbol)")
+    for field in ("size", "movement", "armor"):
+        if monsters and all(m.get(field) is None for m in monsters):
+            errors.append(f"layout.{field}: no monster has it")
+    return errors
 
 
 # ---------------------------------------------------------------- writing
@@ -375,14 +475,25 @@ def _save(path: Path, data: Any) -> None:
     path.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
 
 
+def _checked(draft: Dict[str, Any], pdfs: List[str] = ()) -> List[str]:
+    """The notes for a valid draft; ValueError for any other."""
+    errors, notes = validate(draft)
+    if not errors and pdfs:
+        errors, tried = try_layout(draft, list(pdfs))
+        notes += tried
+    elif not pdfs and (draft.get("ruleset") or {}).get("layout"):
+        notes.append("layout not tried: add --pdf <book.pdf>")
+    if errors:
+        raise ValueError("the draft is not valid:\n  " + "\n  ".join(errors))
+    return notes
+
+
 def write(draft: Dict[str, Any], campaign: Optional[Path] = None, private: Path = None,
-          replace: bool = False) -> Dict[str, Any]:
+          replace: bool = False, pdfs: List[str] = ()) -> Dict[str, Any]:
     """Save a valid draft as the private tables and ruleset, and merge the ruleset
     part into `campaign`. Existing files are only replaced with `replace`, and are
     then kept as `.bak-<time>`."""
-    errors, notes = validate(draft)
-    if errors:
-        raise ValueError("the draft is not valid:\n  " + "\n  ".join(errors))
+    notes = _checked(draft, pdfs)
     private = Path(private or PRIVATE)
     tables_file, ruleset_file = private / "chargen.json", private / "ruleset.json"
     campaign_file = Path(campaign) / "ruleset.json" if campaign else None
@@ -425,15 +536,18 @@ def main():
     p.add_argument("pdf")
     p.add_argument("page", type=int)
     sub.add_parser("schema", help="The shape of a draft")
-    sub.add_parser("check", help="Validate draft files").add_argument("files", nargs="+")
-    p = sub.add_parser("write", help="Validate and save draft files")
-    p.add_argument("files", nargs="+")
-    p.add_argument("--replace", action="store_true")
+    check = sub.add_parser("check", help="Validate draft files")
+    save = sub.add_parser("write", help="Validate and save draft files")
+    for p in (check, save):
+        p.add_argument("files", nargs="+")
+        p.add_argument("--pdf", action="append", default=[],
+                       help="A book to try `layout` on (may be repeated)")
+    save.add_argument("--replace", action="store_true")
     args = parser.parse_args(strip_json_flag(sys.argv[1:]))
 
     try:
         if args.action == "schema":
-            print(json.dumps(SCHEMA, indent=2, ensure_ascii=False))
+            print(json.dumps(SCHEMA, indent=2, ensure_ascii=False) + "\n\n" + NOTES)
             return
         if args.action == "fonts":
             lines = fonts(args.pdf, args.page)
@@ -446,14 +560,12 @@ def main():
             return
         draft = load_draft(args.files)
         if args.action == "check":
-            errors, notes = validate(draft)
-            if errors:
-                raise ValueError("the draft is not valid:\n  " + "\n  ".join(errors))
+            notes = _checked(draft, args.pdf)
             emit({"valid": True, "notes": notes},
                  "\n".join(["✓ valid"] + [f"  note: {n}" for n in notes]), json_mode)
             return
         campaign = CampaignManager("world-state").get_active_campaign_dir()
-        result = write(draft, campaign, replace=args.replace)
+        result = write(draft, campaign, replace=args.replace, pdfs=args.pdf)
         emit(result, "\n".join([f"wrote {f}" for f in result["written"]]
                                + [f"note: {n}" for n in result["notes"]]), json_mode)
     except (ValueError, subprocess.CalledProcessError) as e:

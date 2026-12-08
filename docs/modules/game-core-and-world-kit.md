@@ -157,7 +157,9 @@ With the `player_rolls` preference on, a PC `check` / `opposed` / `push` / `deat
 `lib/dragonbane_tables.py` (`gm-extract.sh tables-*`): the model reads the page text and
 fills a draft, and the code validates it strictly before writing anything. The model does
 the reading because editions and languages differ; the validator checks shape and
-cross-references, **not** that a number matches the book.
+cross-references, **not** that a number matches the book. With `--pdf`, `tables-check` and
+`tables-write` also read the book with the draft's `layout` and fail when an ability the
+tables name is not found, because a wrong layout word otherwise only drops entries silently.
 
 ## Roll-under character creation
 

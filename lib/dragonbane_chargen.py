@@ -283,7 +283,7 @@ class CharGen:
             dice = re.match(rf"(?:D|{re.escape(self.terms.dice('letter'))})(\d+) (.+)", item)
             if dice:
                 item = f"{_die(int(dice.group(1)))} {dice.group(2)}"
-            items.append(item)
+            items.append(item[:1].upper() + item[1:])
         draft['gear'] = {'items': items, 'silver': _roller.roll(found['silver'])['total']}
         self._save(draft)
         return {'roll': number, 'items': items, 'silver': draft['gear']['silver']}
@@ -351,20 +351,26 @@ class CharGen:
         features = list(self.data['kin'][draft['race']]['abilities'])
         features += [self.terms.item('magic')] + draft['spells'] if school else [draft['ability']]
 
-        aliases = self.data['aliases']
+        # The book writes the same item with and without a capital: ignore case.
+        aliases = {a.casefold(): t for a, t in self.data['aliases'].items()}
+        gear_tables = {key: {n.casefold(): (n, row) for n, row in self.data[key].items()}
+                       for key in ('weapons', 'armor', 'helmets')}
+        loose = {key: {n.casefold() for n in self.data[key]} for key in ('trinkets', 'mounts')}
         equipment, weapons, trinkets, mounts = [], [], [], []
         armour = helmet = None
         for item in draft['gear']['items']:
-            known = aliases.get(item, item)
-            if known in self.data['armor']:
-                armour = dict(self.data['armor'][known])
-            elif known in self.data['helmets']:
-                helmet = dict(self.data['helmets'][known])
-            elif known in self.data['weapons'] and len(weapons) < 3:
-                weapons.append({'name': known, **self.data['weapons'][known]})
-            elif item in self.data['trinkets']:
+            key = item.casefold()
+            known = aliases.get(key, key).casefold()
+            if known in gear_tables['armor']:
+                armour = dict(gear_tables['armor'][known][1])
+            elif known in gear_tables['helmets']:
+                helmet = dict(gear_tables['helmets'][known][1])
+            elif known in gear_tables['weapons'] and len(weapons) < 3:
+                name, row = gear_tables['weapons'][known]
+                weapons.append({'name': name, **row})
+            elif key in loose['trinkets']:
                 trinkets.append(item)
-            elif item in self.data['mounts']:
+            elif key in loose['mounts']:
                 mounts.append(item)
             else:
                 equipment.append(item)

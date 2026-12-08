@@ -181,15 +181,17 @@ copy that private `ruleset.json` into the campaign. Otherwise:
    the folder it names and only the pages you need: skills, kin, professions, age,
    attributes and their derived values, starting gear, the random tables, weapons
    and armour, conditions, coins, the end-of-session questions.
-2. `bash tools/gm-extract.sh tables-schema` shows the shape. Write the draft as one
+2. `bash tools/gm-extract.sh tables-schema` shows the shape and, under it, notes on
+   what the fields mean: read both. Write the draft as one
    or several JSON files in `world-kits/dragonbane/private/draft/`.
 3. Copy names and numbers **exactly as printed**; never fill a gap from memory or
    from another edition. Keys and attribute ids stay English, every name is the
    book's. Translate `terms.ui` into the book's language and keep its `{...}` parts.
-4. For `layout`, run `bash tools/gm-extract.sh tables-fonts "<bestiary.pdf>" <page>`
-   on a page with a monster and on one with abilities.
-5. `bash tools/gm-extract.sh tables-check <draft files>` until it is valid, and go
-   through its note about ordinary equipment. Then `tables-write <draft files>`.
+4. For `layout`, run `bash tools/gm-extract.sh tables-fonts "<book.pdf>" <page>`
+   on three pages: a kin, a hero ability and a monster (the rulebook will do).
+5. `bash tools/gm-extract.sh tables-check <draft files> --pdf "<rules.pdf>"` until it
+   is valid (`--pdf` tries `layout` on the book; repeat it for a bestiary), and go
+   through its notes. Then `tables-write <draft files> --pdf "<rules.pdf>"`.
    `--replace` overwrites existing tables: ask the player first.
 
 Say which tables you read, not their contents. Then read abilities and monsters
