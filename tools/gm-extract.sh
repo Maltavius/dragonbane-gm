@@ -635,8 +635,20 @@ case "$1" in
         #   tables-metal --yes NAME --no NAME  which gear is metal (stops magic)
         verb="${1#tables-}"; shift
         args=()
+        into=""         # the --into folder need not exist yet: it is always the caller's
         for arg in "$@"; do
+            if [ -n "$into" ]; then
+                case "$arg" in
+                    /*) args+=("$arg") ;;
+                    *)  args+=("$CALLER_PWD/$arg") ;;
+                esac
+                into=""
+                continue
+            fi
             case "$arg" in
+                --into) into=1; args+=("$arg") ;;
+                --into=/*) args+=("$arg") ;;
+                --into=*) args+=("--into=$CALLER_PWD/${arg#--into=}") ;;
                 /*|--*) args+=("$arg") ;;
                 *)  if [ -f "$CALLER_PWD/$arg" ]; then args+=("$CALLER_PWD/$arg")
                     else args+=("$arg"); fi ;;

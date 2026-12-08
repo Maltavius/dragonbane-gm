@@ -203,10 +203,16 @@ so list the bestiary before the rulebook and the adventure.
 ```bash
 bash tools/gm-extract.sh write-abilities "<rules.pdf>" "<bestiary.pdf>"
 bash tools/gm-extract.sh write-monsters "<bestiary.pdf>" "<rules.pdf>" "<adventure.pdf>"
+bash tools/gm-extract.sh write-spells "<magic book.pdf>" "<rules.pdf>"
 ```
 
-Tell the player only the counts and unread page numbers the command prints. Do not
-open `monsters.json` out loud: it can hold the adventure's surprises.
+Spells need `layout.spells`; leave out the magic book if they have none. With a
+sheet of treasure cards, `bash tools/gm-extract.sh write-treasure "<cards.pdf>"`;
+it needs `layout.treasure`, and `0` cards worth coins means those words are wrong
+(fix them with `tables-layout`, then run it again).
+
+Tell the player only the counts and unread page numbers the commands print. Do not
+open `monsters.json` or `treasures.json` out loud: they can hold surprises.
 
 Voice — verbatim excerpts only (the filter drops paraphrase):
 

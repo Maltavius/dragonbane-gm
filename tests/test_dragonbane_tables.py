@@ -4,6 +4,7 @@ Every name and number here is invented.
 
 import copy
 import json
+import subprocess
 import random
 from pathlib import Path
 
@@ -283,3 +284,13 @@ def test_metal_marks_are_set_and_survive_a_gear_update(tmp_path):
     write_gear(draft(), private)
     tables = json.loads((private / "chargen.json").read_text(encoding="utf-8"))
     assert tables["weapons"][first]["metal"] is True
+
+
+@pytest.mark.parametrize("flag", [["--into", "tried"], ["--into=tried"]])
+def test_a_relative_into_folder_is_the_callers(tmp_path, flag):
+    (tmp_path / "draft.json").write_text(json.dumps(draft()), encoding="utf-8")
+    script = Path(__file__).parent.parent / "tools" / "gm-extract.sh"
+    done = subprocess.run(["bash", str(script), "tables-write", "draft.json", *flag],
+                          cwd=tmp_path, capture_output=True, text=True)
+    assert done.returncode == 0, done.stderr
+    assert (tmp_path / "tried" / "chargen.json").is_file()
