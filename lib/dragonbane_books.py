@@ -140,7 +140,7 @@ def parse_abilities(lines: List[Line], layout: Dict[str, Any]) -> List[Dict[str,
     (`kin_ability: X`, `✦ wp`)."""
     fonts = layout["fonts"]
     found = []
-    body = [l for l in lines if l.column >= 0]
+    body = _by_title_region(lines)
     for i, line in enumerate(body):
         if line.text.startswith(f"{layout['kin_ability']}:"):
             entry = _ability(body, i, line.text.split(":", 1)[1], "kin",
@@ -178,7 +178,8 @@ def _ability(lines: List[Line], start: int, name: str, kind: str, body_font: str
     while i < len(lines) and (body_font in lines[i].font
                               or fonts["emphasis"] in lines[i].font) \
             and lines[i].font not in headings:
-        if lines[i].text.startswith("✦"):
+        # A page without text between two lines opens a new chapter.
+        if lines[i].text.startswith("✦") or lines[i].page > lines[i - 1].page + 1:
             break
         text.append(lines[i].text)
         i += 1

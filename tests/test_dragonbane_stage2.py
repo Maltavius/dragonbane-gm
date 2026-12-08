@@ -218,6 +218,31 @@ def test_hero_and_kin_abilities():
         ("Splash", "kin", None, None, "A boon to PADDLE always.")]
 
 
+def test_ability_text_continues_past_the_text_above_a_chapter_title():
+    # Read column by column: the heading ends the left column below the title, and
+    # its text tops the right one, after the right column from above the title.
+    found = books.parse_abilities([
+        books.Line(1, -1, 400, 150, 40, "Hideout-Black", "INVENTED KNACKS"),
+        _line("MADE-UP KNACK", "Hideout-Bold", top=600),
+        _line("✦ Needs: Paddle 12", "ZapfDingbatsStd", top=612),
+        _line("✦ Willpower: 3", "ZapfDingbatsStd", top=624),
+        _line("Text of something else.", column=1, top=100),
+        _line("An invented description.", column=1, top=450),
+    ], LAYOUT)
+    assert [a['description'] for a in found] == ["An invented description."]
+
+
+def test_ability_text_stops_at_a_chapter_page():
+    found = books.parse_abilities([
+        _line("MADE-UP KNACK", "Hideout-Bold"),
+        _line("✦ Needs: Paddle 12", "ZapfDingbatsStd"),
+        _line("✦ Willpower: 3", "ZapfDingbatsStd"),
+        _line("An invented description."),
+        _line("The next chapter opens.", page=3),   # page 2 holds only its title
+    ], LAYOUT)
+    assert [a['description'] for a in found] == ["An invented description."]
+
+
 def _monster_page(page, title, table=True):
     lines = [books.Line(page, -1, 80, 200, 34, "Hideout-Black", title),
              _line("Ferocity: 2 Size: Large", "Hideout-Bold", 0, page, 500, 85),
