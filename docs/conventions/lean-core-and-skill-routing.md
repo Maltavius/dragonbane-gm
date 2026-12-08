@@ -58,7 +58,8 @@ ruleset. That is context deference, not a tool call — no skill instructs
 forbids the old info-call. `WorldKit.kit()` still supplies the identity —
 `ruleset.json`'s `kit` field, defaulting to `"custom"` when absent, so a legacy or
 bespoke world can never accidentally qualify as D&D. A campaign that *wants* the 5e
-machinery declares `"kit": "dnd5e"` in its ruleset.
+machinery declares `"kit": "dnd5e"` in its ruleset. `gm-combat` and `gm-spellcasting` also
+carry a Dragonbane section above the 5e one, for a KIT with `resolution: d20-roll-under`.
 
 (Until 2026-08-13 nothing enforced the split, and loading `gm-combat` in a Dune campaign
 silently imported 5e rules — the failure read as "the world isn't distinctive", not as an

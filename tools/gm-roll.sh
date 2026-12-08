@@ -27,6 +27,13 @@
 #   gm-roll.sh equip "<item>"                           Wield / wear; old armour is packed
 #   gm-roll.sh unequip "<item>" [--drop]                To the pack, or gone
 #
+# Magic (all take --member "<name>"):
+#   gm-roll.sh cast "<spell>" [--grade 1-3] [--from-book] [--body-die T6 [--body-result N]]
+#   gm-roll.sh refund                                   Dragon: pay no WP for that spell
+#   gm-roll.sh prepare "<spell>" ...                    Replaces the list; pass a shift yourself
+#   gm-roll.sh learn "<spell>" [--from teacher|book]    A trick at once; a spell is noted
+#   gm-roll.sh study "<spell>" [--skill <language>]     After the session, costs the school's mark
+#
 # Secret roll:  gm-roll.sh secret <value> [1|-1]        1 boon, -1 bane
 #   Prints a random digit and a letter: A dragon, B success, C failure, D demon.
 #
@@ -41,4 +48,7 @@ source "$(dirname "$0")/common.sh"
 
 require_active_campaign
 
-$PYTHON_CMD "$LIB_DIR/roll_under.py" "$@"
+case "$1" in
+    cast|refund|prepare|learn|study) $PYTHON_CMD "$LIB_DIR/dragonbane_casting.py" "$@" ;;
+    *) $PYTHON_CMD "$LIB_DIR/roll_under.py" "$@" ;;
+esac

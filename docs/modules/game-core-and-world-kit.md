@@ -176,6 +176,12 @@ keeps them in `magic: {known, prepared, tricks}`, apart from `features`
 (`lib/dragonbane_magic.py`). `gm-chargen.sh migrate-magic` moves spells that older sheets
 list among the abilities.
 
+In play `gm-roll.sh cast|refund|prepare|learn|study` (`lib/dragonbane_casting.py`) checks
+known, prepared, school, metal and WP and saves the cost; components, range and targets are
+the GM's to judge. Gear is metal only where its row says `"metal": true`; items that say
+nothing are listed in `metal_unknown`. `"magic_mishaps": true` in `ruleset.json` rolls the
+mishap table from `spells.json` on a demon.
+
 ## Ruleset syntax is normalized before the core sees it
 
 A kit may write `"resolution": "dice-pool"` or `{"model": "dice-pool", "target": 4}`;
@@ -267,6 +273,7 @@ by vibes. `/import` and `/new-game` author 1–3 at world creation.
 level-20 XP table. None of that exists in `game_core`. Loading them for a non-5e kit
 imports rules the world never declared. The routing rule — STEP-0 defers to the
 scene-context KIT block — is in [lean core and skill routing](../conventions/lean-core-and-skill-routing.md).
+`gm-combat` and `gm-spellcasting` also open with a Dragonbane section for `d20-roll-under`.
 
 ## Related
 
