@@ -107,6 +107,8 @@ class Clock:
                                   'shifts_ended': passed, 'notes': []}
         report['notes'] += self._burn({'round': 0, 'stretch': amount,
                                        'shift': amount * STRETCHES_PER_SHIFT}[kind])
+        if kind != 'round':
+            report['notes'] += self._poison_fades()
         if index >= len(SHIFT_IDS):
             for member in self.party():
                 report['notes'] += self._day_end(member, index // len(SHIFT_IDS))
@@ -132,7 +134,7 @@ class Clock:
         before = int(char.get('awake_shifts', 0))
         awake = 0 if slept else before + passed
         fields: Dict[str, Any] = {'rest': {'round': False, 'stretch': False},
-                                  'awake_shifts': awake}
+                                  'awake_shifts': awake, 'march_held': False}
         notes = []
         if awake >= AWAKE_LIMIT:
             notes.append(f"{char.get('name')}: {self.terms.ui('deprived', n=awake)}")
@@ -166,10 +168,47 @@ class Clock:
                 burnt += 1
                 if burnt >= STRETCHES_PER_SHIFT or DiceRoller().roll(f"1d{light['die']}")['total'] == 1:
                     notes.append(self.terms.ui('light_out', name=light['name']))
+                    notes += self._put_out({**light, 'stretches': burnt})
                     break
             else:
                 kept.append({**light, 'stretches': burnt})
         self._save_lights(kept)
+        return notes
+
+    def _put_out(self, light: Dict[str, Any]) -> List[str]:
+        """A source that is itself used up (`item`) remembers how long it has burnt,
+        and leaves its owner's pack after a whole shift."""
+        item = light.get('item')
+        if not item:
+            return []
+        overview = self._overview()
+        burnt = dict(overview.get('burnt') or {})
+        notes = []
+        if light.get('stretches', 0) < STRETCHES_PER_SHIFT:
+            burnt[light['name']] = light.get('stretches', 0)
+        else:
+            burnt.pop(light['name'], None)
+            sheet = self._sheet(light.get('owner'))
+            packed = list(sheet._pc().get('equipment') or [])
+            found = next((i for i, line in enumerate(packed)
+                          if str(line).casefold() == item.casefold()), None)
+            if found is not None:
+                del packed[found]
+                sheet._update_sheet(equipment=packed)
+                notes.append(self.terms.ui('burnt_up', name=item))
+        overview['burnt'] = burnt
+        if not self.json_ops.save_json(OVERVIEW, overview):
+            raise ValueError(f"could not save {OVERVIEW}")
+        return notes
+
+    def _poison_fades(self) -> List[str]:
+        """A paralysing poison wears off after a stretch."""
+        notes = []
+        for member in self.party():
+            char = self._sheet(member)._pc()
+            if ((char.get('afflictions') or {}).get('poison') or {}).get('type') == 'paralyzing':
+                self._set(member, 'poison', None)
+                notes.append(f"{char.get('name')}: {self.terms.ui('poison_gone')}")
         return notes
 
     def _day_end(self, member: Optional[str], days: int) -> List[str]:

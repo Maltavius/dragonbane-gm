@@ -20,10 +20,23 @@ source "$(dirname "$0")/common.sh"
 #   gm-time.sh warm                             Warm again
 #   gm-time.sh expose <virulence>               Exposed to a disease
 #   gm-time.sh sickness ["<name>"] [--carer "<name>" --skill <healing skill>] [--boon "why"]
-#   gm-time.sh light "<name>" [--die-size 6]    Burns until a 1, a shift at most
+#   gm-time.sh light "<name>" [--die-size 6] [--item "<pack line>" --who "<name>"]
+#                                               Burns until a 1, a shift at most; an item burns away
+# Food from the wild (--who, --die, --boon, --bane); pass the shift yourself:
+#   gm-time.sh hunt --skill <hunting skill>     Success rolls which animal
+#   gm-time.sh catch --skill <weapon or hunting skill> --rations 2d6
+#   gm-time.sh fish --skill <hunting skill> [--net]
+#   gm-time.sh gather --skill <wilderness skill>
+#   gm-time.sh cook --skill <wilderness skill> | --auto
+#   gm-time.sh eat --raw meat|plants
+# Poison (--who | --party):
+#   gm-time.sh poison <potency> lethal|paralyzing|sleeping
+#   gm-time.sh poison-turn ["<name>"]           On the victim's turn
+#   gm-time.sh antidote
+# travel also takes [--carried "<name>"] [--str-die N] [--encounter <die>]
 #   gm-time.sh douse|flicker "<name>"           Put out / an extra roll
 case "$1" in
-    travel|eat|cold|warm|expose|sickness|light|douse|flicker)
+    travel|eat|cold|warm|expose|sickness|light|douse|flicker|hunt|catch|fish|gather|cook|poison|poison-turn|antidote)
         require_active_campaign
         $PYTHON_CMD "$LIB_DIR/dragonbane_survival.py" "$@"
         exit $? ;;

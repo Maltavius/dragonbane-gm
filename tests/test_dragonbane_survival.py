@@ -156,3 +156,119 @@ def test_the_gm_feeds_the_companions(world, faces):
     assert [n for n in report["notes"] if "GM decides" in n and n.startswith("Urd")]
     assert _pc(world)["fed"] and _urd(world)["equipment"][0] == "2 rations"
     assert not _urd(world).get("fed")
+
+
+# --- loads, food from the wild, poison, torches -----------------------------------
+
+def test_an_overloaded_walker_must_lift_the_load(world, faces):
+    _edit(world, stats={**SHEET["stats"], "STR": 2}, equipment=["Anvil", "Anvil"])
+    faces.append(15)
+    held = Survival(world).travel(road=True)
+    assert "passed" not in held and "too loaded" in held["notes"][0]
+    assert _pc(world)["march_held"] and not _pc(world).get("march_shifts")
+    with pytest.raises(ValueError, match="drop gear"):
+        Survival(world).travel(road=True)
+    assert "passed" in Survival(world).travel(road=True, carried=["Pip"])
+    assert not _pc(world)["march_held"]          # a new shift, a new try
+    faces.extend([1, 4])
+    report = Survival(world).travel(road=True, encounter=6)
+    assert report["lifted"][0]["success"] and any("D6: 4" in n for n in report["notes"])
+
+
+def test_food_from_the_wild_is_raw_until_cooked(world, faces):
+    faces.extend([3, 3])                         # success, three rations of fish
+    Survival(world).fish("Tiptoe")
+    faces.extend([3, 2, 4])                      # success, 2d6 = 2 + 4
+    Survival(world).catch("Tiptoe", "2d6")
+    faces.extend([3, 2])
+    Survival(world).gather("Tiptoe")
+    sheet = _pc(world)
+    assert "9 raw meat" in sheet["equipment"] and "2 raw plants" in sheet["equipment"]
+    assert sheet["weights"] == {"9 raw meat": 3, "2 raw plants": 1}
+    faces.append(18)
+    assert "still raw" in Survival(world).cook("Tiptoe")["cook"]
+    Survival(world).cook(auto=True)              # ten at once, meat first
+    sheet = _pc(world)
+    assert sheet["equipment"][0] == "12 rations" and "1 raw plants" in sheet["equipment"]
+    assert sheet["weights"] == {"1 raw plants": 1}
+    with pytest.raises(ValueError, match="does not have 2"):
+        Survival(world).eat_raw("plants")
+
+
+def test_a_failed_hunt_finds_nothing(world, faces):
+    faces.append(18)
+    assert "nothing" in Survival(world).hunt("Tiptoe")["hunt"]
+    faces.extend([3, 5])
+    assert "D6: 5" in Survival(world).hunt("Tiptoe")["hunt"]
+    with pytest.raises(ValueError, match="not an amount"):
+        Survival(world).catch("Tiptoe", "many")
+
+
+def test_lethal_poison_hurts_every_turn_until_the_antidote(world, faces):
+    faces.append(19)                             # CON fails against potency
+    faces.append(2)
+    assert "full" in Survival(world).poison(12, "lethal")["poison"][0]
+    faces.append(4)
+    Survival(world).poison_turn()
+    assert _pc(world)["hp"]["current"] == 6 and _pc(world)["afflictions"]["poison"]
+    Survival(world).antidote()
+    with pytest.raises(ValueError, match="no poison"):
+        Survival(world).poison_turn()
+
+
+def test_a_paralyzing_poison_fades_after_a_stretch(world, faces):
+    faces.extend([19, 2])
+    Survival(world).poison(12, "paralyzing")
+    assert _pc(world)["conditions"] and _pc(world)["afflictions"]["poison"]["full"]
+    faces.append(19)
+    assert "cannot move" in Survival(world).poison_turn()["poison"]
+    Survival(world).advance(1, "stretch")
+    assert "poison" not in _pc(world)["afflictions"]
+
+
+def test_a_torch_burns_away_after_a_shift(world, faces):
+    _edit(world, equipment=["Torch", "Torch"])
+    game = Survival(world)
+    game.light("Pip's torch", item="Torch")
+    game.advance(10, "stretch")                  # unscripted dice roll high
+    game.douse("Pip's torch")
+    assert _pc(world)["equipment"] == ["Torch", "Torch"]
+    Survival(world).light("Pip's torch", item="Torch")
+    report = Survival(world).advance(14, "stretch")
+    assert any("used up" in n for n in report["notes"])
+    assert _pc(world)["equipment"] == ["Torch"]
+
+
+def _run(world, monkeypatch, capsys, *argv):
+    import functools
+    import lib.dragonbane_survival as module
+    monkeypatch.setattr(module, "Survival", functools.partial(Survival, world))
+    monkeypatch.setattr("sys.argv", ["survival", *argv])
+    try:
+        module.main()
+    except SystemExit as stopped:
+        return f"exit {stopped.code} {capsys.readouterr()}"
+    return capsys.readouterr().out
+
+
+def test_every_new_command_runs_and_asks_for_the_players_own_dice(world, faces, monkeypatch, capsys):
+    run = lambda *argv: _run(world, monkeypatch, capsys, *argv)
+    for argv in (["hunt", "--skill", "Tiptoe"], ["catch", "--skill", "Tiptoe", "--rations", "1"],
+                 ["fish", "--skill", "Tiptoe", "--net"], ["gather", "--skill", "Tiptoe"],
+                 ["gather", "--skill", "Tiptoe", "--who", "Urd"]):
+        assert not run(*argv).startswith("exit"), argv
+    faces.extend([2, 2])
+    run("fish", "--skill", "Tiptoe", "--die", "2")
+    for argv in (["cook", "--auto"], ["poison", "9", "lethal"], ["poison-turn"], ["antidote"],
+                 ["light", "Pip's torch", "--item", "Torch"], ["travel", "--road", "--encounter", "6"]):
+        assert not run(*argv).startswith("exit"), (argv, run(*argv))
+
+    overview = Path(world) / "campaigns/dod/campaign-overview.json"
+    overview.write_text(json.dumps({**json.loads(overview.read_text()),
+                                    "preferences": {"player_rolls": True}}))
+    assert "pass --die" in run("hunt", "--skill", "Tiptoe")
+    assert not run("hunt", "--skill", "Tiptoe", "--who", "Urd").startswith("exit")
+    assert not run("hunt", "--skill", "Tiptoe", "--die", "3").startswith("exit")
+    _edit(world, stats={**SHEET["stats"], "STR": 2}, equipment=["Anvil", "Anvil"])
+    assert "--str-die" in run("travel", "--road")
+    assert not run("travel", "--road", "--str-die", "1").startswith("exit")
