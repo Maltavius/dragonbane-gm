@@ -476,8 +476,13 @@ def main():
     sub.add_parser('status')
     sub.add_parser('migrate-magic')
     sub.add_parser('finish').add_argument('--replace', action='store_true')
+    p = sub.add_parser('import'); p.add_argument('file'); p.add_argument('--pc', required=True)
+    p.add_argument('--keys', help="Key map for a file in another language")
+    p.add_argument('--edits', help='Background changes: {name: {old: new}}')
+    p.add_argument('--replace', action='store_true')
     args = parser.parse_args(strip_json_flag(sys.argv[1:]))
 
+    from dragonbane_import import import_characters
     try:
         gen = CharGen()
         result = {
@@ -500,6 +505,8 @@ def main():
             'status': lambda: gen.draft(),
             'migrate-magic': lambda: gen.migrate_magic(),
             'finish': lambda: gen.finish(args.replace),
+            'import': lambda: import_characters(gen, args.file, args.pc, args.keys,
+                                                args.edits, args.replace),
         }[args.step]()
     except ValueError as e:
         sys.exit(emit_error(e, json_mode))

@@ -12,6 +12,8 @@
 #     appearance --roll-only   same roll for a companion/NPC, saves nothing
 #   status              finish [--replace]
 #   migrate-magic       old sheets: spells from the abilities into the magic block
+#   import FILE --pc "Name" [--keys MAP] [--edits CHANGES] [--replace]
+#     ready-made characters: Name is the PC, the others join as companions
 
 source "$(dirname "$0")/common.sh"
 
