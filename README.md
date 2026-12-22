@@ -2,6 +2,10 @@
 
 **A harness that turns Claude Code into a persistent Game Master — a holodeck door and a fresh 1980s D&D table.**
 
+> **About this fork.** This is a modified version of [Sstobo/Claude-Code-Game-Master](https://github.com/Sstobo/Claude-Code-Game-Master) by Sean Stobo. The `dragonbane` branch adds support for Dragonbane / Drakar och Demoner, made by Mårten Woxberg. The changes are licensed under the same [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/) license as the original.
+>
+> This is an unofficial fan project. It is not affiliated with, sponsored or endorsed by Fria Ligan AB / Free League Publishing. No rulebooks or text from them are included; you play from your own PDFs.
+
 You do not load a wiki. You step through a door. Someone you came to meet is already talking. The book stays on the GM's chair; the campaign file is a journal of where you've been, not an encyclopedia of every city the book named.
 
 This is not a chatbot you roleplay with. It's a *harness*: a thin, opinionated shell around Claude Code that gives the model the three things it lacks to run a real campaign — **durable memory, a custom rulebook, and a world that keeps moving when you look away.** Claude runs the table. The harness makes it stick.
@@ -20,6 +24,22 @@ Pick either. The persistence, the custom rulebook, the living world, the dying-a
 ## 🐉 Dragonbane / Drakar och Demoner (work in progress)
 
 The goal of this branch is to make **Dragonbane** (Swedish: *Drakar och Demoner*) a supported system, played from **your own PDFs, in their language**. The repository should hold only the mechanics; names, tables and stat blocks should be read from the books you own. This is an unofficial project, and no rulebooks are included.
+
+### Getting started with Dragonbane
+
+You need [Claude Code](https://docs.anthropic.com/en/docs/claude-code) and your own PDF of the Dragonbane rulebook (an adventure and the bestiary are optional).
+
+```bash
+git clone -b dragonbane https://github.com/Maltavius/dragonbane-gm.git
+cd dragonbane-gm
+./install.sh
+```
+
+1. Put your PDFs in `source-material/` (for example `source-material/dragonbane/`). They are git-ignored and never leave your machine.
+2. Run `claude`, then `/import source-material/dragonbane/<the adventure or rulebook>.pdf`.
+3. When `/import` asks which rule system applies, choose **Dragonbane**. The campaign then gets the kit `dragonbane` (`"kit": "dragonbane"` in its `ruleset.json`, copied from `world-kits/dragonbane/ruleset.json`). Do not use `dnd5e` or `custom` for Dragonbane.
+4. The first time, Claude reads skills, kin, professions, conditions and the other tables from your rulebook into `world-kits/dragonbane/private/`. That folder is git-ignored, so the book's data stays on your machine. Look through what it read before you play.
+5. Create your character when asked, then run `/gm` to play. Next time, `/gm` picks up where you left off.
 
 **Works today** (with the Swedish edition):
 
@@ -135,10 +155,12 @@ Got a favorite novel, a classic adventure module, a weird pulp paperback from th
 **Prerequisites:** [Claude Code](https://docs.anthropic.com/en/docs/claude-code)
 
 ```bash
-git clone https://github.com/Sstobo/Claude-Code-Game-Master.git
-cd Claude-Code-Game-Master
+git clone -b dragonbane https://github.com/Maltavius/dragonbane-gm.git
+cd dragonbane-gm
 ./install.sh
 ```
+
+This gets the fork with Dragonbane support. For the original harness, clone [Sstobo/Claude-Code-Game-Master](https://github.com/Sstobo/Claude-Code-Game-Master) instead.
 
 The install script sets up everything — Python, uv, jq, and all dependencies. It works on macOS and Linux with zero prior setup. (You can also just launch Claude Code and ask it to set things up.)
 
@@ -284,6 +306,10 @@ Installed automatically during setup via [uv](https://docs.astral.sh/uv/):
 
 Licensed under [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/) — free to share and adapt for non-commercial use. See [LICENSE](LICENSE) for details.
 
+This fork modifies the original: the Dragonbane support on the `dragonbane` branch is by Mårten Woxberg and is shared under the same license.
+
+Dragonbane and Drakar och Demoner are trademarks of Fria Ligan AB. This project is not affiliated with, sponsored or endorsed by Fria Ligan AB / Free League Publishing.
+
 ---
 
-Built by [Sean Stobo](https://www.linkedin.com/in/sean-stobo/). Your story awaits. Run `/gm` to begin.
+Built by [Sean Stobo](https://www.linkedin.com/in/sean-stobo/). Dragonbane support by Mårten Woxberg. Your story awaits. Run `/gm` to begin.
