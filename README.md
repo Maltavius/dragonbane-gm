@@ -2,7 +2,7 @@
 
 **A harness that turns Claude Code into a persistent Game Master — a holodeck door and a fresh 1980s D&D table.**
 
-> **About this fork.** This is a modified version of [Sstobo/Claude-Code-Game-Master](https://github.com/Sstobo/Claude-Code-Game-Master) by Sean Stobo. The `dragonbane` branch adds support for Dragonbane / Drakar och Demoner, made by Mårten Woxberg. The changes are licensed under the same [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/) license as the original.
+> **About this fork.** This is a modified version of [Sstobo/Claude-Code-Game-Master](https://github.com/Sstobo/Claude-Code-Game-Master) by Sean Stobo. The `dragonbane` branch adds support for Dragonbane / Drakar och Demoner, made by Maltavius. The changes are licensed under the same [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/) license as the original.
 >
 > This is an unofficial fan project. It is not affiliated with, sponsored or endorsed by Fria Ligan AB / Free League Publishing. No rulebooks or text from them are included; you play from your own PDFs.
 
@@ -306,10 +306,10 @@ Installed automatically during setup via [uv](https://docs.astral.sh/uv/):
 
 Licensed under [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/) — free to share and adapt for non-commercial use. See [LICENSE](LICENSE) for details.
 
-This fork modifies the original: the Dragonbane support on the `dragonbane` branch is by Mårten Woxberg and is shared under the same license.
+This fork modifies the original: the Dragonbane support on the `dragonbane` branch is by Maltavius and is shared under the same license.
 
 Dragonbane and Drakar och Demoner are trademarks of Fria Ligan AB. This project is not affiliated with, sponsored or endorsed by Fria Ligan AB / Free League Publishing.
 
 ---
 
-Built by [Sean Stobo](https://www.linkedin.com/in/sean-stobo/). Dragonbane support by Mårten Woxberg. Your story awaits. Run `/gm` to begin.
+Built by [Sean Stobo](https://www.linkedin.com/in/sean-stobo/). Dragonbane support by Maltavius. Your story awaits. Run `/gm` to begin.
